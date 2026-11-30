@@ -286,6 +286,16 @@ describe('a restarted process', () => {
     return next;
   }
 
+  it('ignores an interrupt that is not an AuthFI approval', async () => {
+    const t = await setup();
+    t.authfi.adoptInterrupts([
+      { type: 'other', approvalId: 'apr-x', callId: 'c1', tool: 'read' },
+      null,
+      { type: 'authfi.approval', approvalId: 7, callId: 'c2', tool: 'read' },
+    ]);
+    expect(t.authfi.pendingApprovals()).toEqual([]);
+  });
+
   it('resumes from the checkpoint with the approval id and opens no second approval; the id is not in the messages', async () => {
     const t = await setup();
     const { config, interrupt } = await untilHold(t);

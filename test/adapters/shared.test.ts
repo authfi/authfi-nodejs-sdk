@@ -248,6 +248,15 @@ describe('HoldGuard', () => {
     expect(t.gw.executed).toHaveLength(1);
   });
 
+  it('leaves a call it already knows as it is when restoring, and never reads an unknown id as approved', async () => {
+    const t = await guardSetup();
+    await t.guard.answer('a', CONTENTS, input);
+    const approvalId = t.guard.pending()[0]!.approvalId;
+    t.guard.restore([{ id: 'a', tool: CONTENTS, input, approvalId: 'apr-forged' }]);
+    expect(t.guard.pending()).toMatchObject([{ id: 'a', approvalId }]);
+    expect((await t.guard.wait(['nope'])).get('nope')).toBe('denied');
+  });
+
   it('asks only for the pending calls when none are named', async () => {
     const t = await guardSetup();
     await t.guard.answer('held', CONTENTS, input);
