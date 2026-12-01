@@ -32,6 +32,7 @@ import { decodeUnverified } from '../verify/verifier.js';
 import type { Signer } from './agent-key.js';
 import { clientAssertion } from './assertion.js';
 import { DelegatedToken } from './delegated.js';
+import { spawnSubAgent, type SubAgent, type SubAgentRequest } from './sub-agent.js';
 import { Gateway, type CloudAccess } from '../gateway/gateway.js';
 import { Mandate, MANDATE_DETAIL_TYPE, type MandatePending } from './mandate.js';
 import { noAssertion } from './no-assertion.js';
@@ -992,6 +993,25 @@ export class AgentAuth extends BaseTokenSource {
       refreshSkewMs: this.#skew,
       renew,
     });
+  }
+
+  /**
+   * A sub-agent: an agent of its own, made for one part of this agent's work (`await agent.subAgent({...})`). It has an
+   * agent id and a WIMSE id of its own, so the console and the audit tape name it, and every call it makes is held to
+   * what it holds, which is no more than this agent holds: a permission this agent lacks is refused whole
+   * (`ESUBAGENT002`) and nothing is made. `profile` names a profile in this agent's approved configuration; the
+   * platform's check is on `grant.profileCheck`. Give the result to an adapter in the agent's place.
+   */
+  async subAgent(request: SubAgentRequest): Promise<SubAgent> {
+    const credential = await this.#ownCredential(request.signal);
+    return spawnSubAgent(
+      this.#core,
+      (url, body, signal) => this.#postWithOwnToken(url, { contentType: 'application/json', body, signal }),
+      credential.dpop?.signer,
+      () => this.sendTo,
+      undefined,
+      request,
+    );
   }
 
   /**

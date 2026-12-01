@@ -86,6 +86,7 @@ export {
   type TransactionToken,
 } from './agents/agent.js';
 export { DelegatedToken, type DelegationRoute } from './agents/delegated.js';
+export { SubAgent, type SubAgentGrant, type SubAgentRequest } from './agents/sub-agent.js';
 export { Mandate, type MandateDetails, type MandatePending } from './agents/mandate.js';
 export { InstanceAuth, type Configuration, type Evidence, type InstanceOptions } from './agents/instance.js';
 export type { DPoPSigner } from './core/dpop.js';
