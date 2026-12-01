@@ -3,9 +3,13 @@
 All notable changes to this package. It follows [Semantic Versioning](https://semver.org): before
 1.0 a minor version may break, but only with an entry here and one minor version of deprecation.
 
-## Unreleased
+## 0.2.0
 
-### Added
+The first public release, on npm as `@authfi/sdk`: `npm install @authfi/sdk`. See [MIGRATION.md](MIGRATION.md) if you ran an earlier build from GitHub.
+
+### Also in this release
+
+#### Added
 
 - **`event.requestId`** on a webhook event: the id of the request that caused it, when the platform sent one.
   Several events can share it.
@@ -32,14 +36,14 @@ All notable changes to this package. It follows [Semantic Versioning](https://se
 - **`langchain.toolNode(tools)`** ends the run with `GatewayTokenRefused` (or `ApprovalPollRefused`) when AuthFI refuses
   the agent's token, as the other three adapters do; `adapter.ended` names the error for `createAgent`.
 
-### Fixed
+#### Fixed
 
 - **A call that needs the person to connect an account** (the gateway's `io.authfi/auth` answer) was read as an
   allowed tool result, so `statusForOutcome` said `WORKING` and nothing told an A2A client to send the person to
   connect. It is now a `refused` outcome with `why: 'auth_required'` and `authRequired: { provider, connectUrl }`
   (https links only), and `statusForOutcome` answers `TASK_STATE_AUTH_REQUIRED` with the link.
 
-### Changed
+#### Changed
 
 - **`event.id`** is the event's own id, the same on every delivery of the event: de-duplicate on it.
 - **Model calls go to the LLM door, `<issuer>/llm`.** The platform moved the AI gateway off `/mcp/v1/*`:
@@ -63,7 +67,6 @@ All notable changes to this package. It follows [Semantic Versioning](https://se
   `POST <issuer>/mcp/cloud/credentials/{credential_id}/secret`. The API of `cloud.credentials`, `cloud.secret` and
   `cloud.fetchCredential` is unchanged; a refusal is still an `APIError` with its `ECLOUDCRED` code.
 
-## 0.2.0
 
 ### Added
 
