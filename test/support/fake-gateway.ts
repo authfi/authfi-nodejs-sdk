@@ -68,6 +68,10 @@ interface ModelBody {
 
 export class FakeGateway {
   revoked = false;
+  /** Answer every retry that carries an approval id as the gateway does for another run (resume_binding run). */
+  otherRun = false;
+  /** What GET approvals/{id} answers instead of the real status: 'forbidden' (403). */
+  approvalRoute: 'forbidden' | undefined;
   readonly approvals = new Map<
     string,
     { tool: ToolName; digest: string; status: 'pending' | 'approved' | 'denied' | 'used' }
@@ -92,8 +96,14 @@ export class FakeGateway {
   modelScript: ((body: ModelBody) => { content: unknown[]; stop_reason: string }) | undefined;
 
   constructor(readonly as: FakeAS) {
+    as.approvalLookup = (id) => {
+      if (this.revoked) return 'revoked';
+      if (this.approvalRoute === 'forbidden') return 'forbidden';
+      const a = this.approvals.get(id);
+      return a === undefined ? 'unknown' : a.status === 'used' ? 'approved' : a.status;
+    };
     as.t.fake.on('POST', `${as.issuer}/mcp`, (r) => this.#mcp(r));
-    as.t.fake.on('POST', `${as.issuer}/mcp/v1/messages`, (r) => this.#model(r));
+    as.t.fake.on('POST', `${as.issuer}/llm/v1/messages`, (r) => this.#model(r));
     as.t.fake.on('GET', `${as.issuer}/mcp`, () => new Response(null, { status: 405 }));
     as.t.fake.on('DELETE', `${as.issuer}/mcp`, () => new Response(null, { status: 405 }));
   }
@@ -129,11 +139,16 @@ export class FakeGateway {
     return JSON.stringify(this.modelRequests.map((r) => r.body));
   }
 
-  #authorized(h: Headers): boolean {
+  /** The platform's wrong-door rule: a token names one door, and `/llm` takes only a token naming `/llm`. */
+  #authorized(h: Headers, door: 'mcp' | 'llm'): boolean {
     const auth = h.get('authorization') ?? '';
     if (!auth.startsWith('Bearer ') || this.revoked) return false;
     try {
       const claims = decodeJwt(auth.slice(7));
+      const aud = ([] as unknown[]).concat(claims.aud ?? []);
+      const llm = aud.includes(`${this.as.issuer}/llm`);
+      const mcp = aud.includes(`${this.as.issuer}/mcp`);
+      if (door === 'llm' ? !llm || mcp : llm) return false;
       return claims.iss === this.as.issuer && (claims.exp ?? 0) > Date.now() / 1000;
     } catch {
       return false;
@@ -161,7 +176,7 @@ export class FakeGateway {
       apiKey: r.headers.get('x-api-key'),
     });
     const echo = this.#echo(r);
-    if (!this.#authorized(r.headers)) {
+    if (!this.#authorized(r.headers, 'mcp')) {
       return json({ error: 'invalid_token' }, 401, {
         'www-authenticate': 'Bearer error="invalid_token"',
         ...echo,
@@ -239,6 +254,10 @@ export class FakeGateway {
       this.approvals.set(id, { tool, digest, status: 'pending' });
       return hold(id, 'approval_required');
     }
+    if (this.otherRun)
+      return refused('approval_run', 'approval was raised by another run of this agent', {
+        approval_id: approvalId,
+      });
     const a = this.approvals.get(approvalId);
     if (a?.tool !== tool) return refused('approval_unknown', 'approval not found');
     if (a.digest !== digest) return refused('approval_mismatch', 'approval was raised for other arguments');
@@ -260,7 +279,7 @@ export class FakeGateway {
       traceparent: r.headers.get('traceparent'),
     });
     const echo = this.#echo(r);
-    if (!this.#authorized(r.headers))
+    if (!this.#authorized(r.headers, 'llm'))
       return json(
         { type: 'error', error: { type: 'authentication_error', message: 'invalid token' } },
         401,

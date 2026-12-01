@@ -17,9 +17,55 @@ The first public release, on npm as `@authfi/sdk`: `npm install @authfi/sdk`. Se
   two events sharing a request, a replayed event and an event without a request id. They are written by
   `scripts/gen-webhook-vectors.mjs` (`npm run check:webhook-vectors` checks the file).
 
+- **`waitInTool` on the four adapters.** The tool waits for AuthFI's decision itself (bounded by
+  `approvalTimeoutMs`) and the run continues with no pause for the app: Mastra and OpenAI Agents answer `needsApproval`
+  with false after the wait, Vercel AI answers `not-applicable`, LangChain skips `interrupt()`. Approved, the call is
+  made once with the approval; denied or expired, the model reads the refusal; undecided at the timeout, it reads
+  "waiting", never a run.
+- **`approvalPoll` on the four adapters.** A held call's approval is read on `GET /v1/ai/auth/approvals/{id}` with the
+  agent's own token (DPoP where bound), and the gateway is asked once, when the person has decided, to release or
+  refuse the call. `source` must be an `AgentAuth`; a delegated token is a `ConfigurationError`. A 401, 403 or 404
+  ends the wait at once with the new `ApprovalPollRefused` (`status`, `approvalId`).
+- **Restart and resume.** `pendingApprovals()` now carries each call's `input`, and `restorePending()` (OpenAI Agents,
+  Mastra) remembers calls from another process so the resumed run asks about the same approval. LangChain puts
+  `callId` and `input` in the interrupt value and `adoptInterrupts()` reads them back from the checkpoint, so the id
+  lives only in LangGraph's state.
+- **Another run's approval.** When the project binds approvals to the run, the gateway refuses a restarted process with
+  "approval was raised by another run of this agent". It is now a refusal with `why: 'approval_other_run'` and a next
+  step to raise the call again, and `awaitApprovals` reports it as the new decision `raise_again`.
+- **`langchain.toolNode(tools)`** ends the run with `GatewayTokenRefused` (or `ApprovalPollRefused`) when AuthFI refuses
+  the agent's token, as the other three adapters do; `adapter.ended` names the error for `createAgent`.
+
+#### Fixed
+
+- **A call that needs the person to connect an account** (the gateway's `io.authfi/auth` answer) was read as an
+  allowed tool result, so `statusForOutcome` said `WORKING` and nothing told an A2A client to send the person to
+  connect. It is now a `refused` outcome with `why: 'auth_required'` and `authRequired: { provider, connectUrl }`
+  (https links only), and `statusForOutcome` answers `TASK_STATE_AUTH_REQUIRED` with the link.
+
 #### Changed
 
 - **`event.id`** is the event's own id, the same on every delivery of the event: de-duplicate on it.
+- **Model calls go to the LLM door, `<issuer>/llm`.** The platform moved the AI gateway off `/mcp/v1/*`:
+  Anthropic Messages, OpenAI Chat Completions and Responses are now `/llm/v1/messages`,
+  `/llm/v1/chat/completions` and `/llm/v1/responses`. `gateway.modelBaseUrl('anthropic')` is `<issuer>/llm` and
+  `modelBaseUrl('openai')` is `<issuer>/llm/v1`, so the adapters' `anthropic()` and `openai()` settings follow. A
+  base URL you wrote by hand as `<issuer>/mcp` or `<issuer>/mcp/v1` must change. `<issuer>/mcp` is the tool gateway
+  only. New: `gateway.llmUrl`.
+- **A token is for one door.** `/mcp` refuses a token minted for `<issuer>/llm`, `/llm` refuses one minted for
+  `<issuer>/mcp`, and a token naming both is refused at both. `agent.gateway()` and `clientCredentials.gateway()`
+  therefore hold two tokens, cached apart: the `/mcp` one and a second requested with `resource=<issuer>/llm`, signed
+  by the same DPoP key so the run stays one. `gateway.fetch` and every adapter send each request the token of the
+  door it goes to, never the other, and neither goes to an origin that is not AuthFI's. A mandate is the one
+  credential both doors accept. A delegated token holds one token: a model call through it is refused before it is
+  sent until it is given one for the door, `gateway.withLlmSource(token)` (exchange again with
+  `resource: gateway.llmUrl`).
+- **Cloud credentials are issued by the `cloud.credentials` tool.** The HTTP door `POST /mcp/v1/cloud/credentials`
+  is removed from the platform. `gateway.cloudCredentials()` now sends a JSON-RPC `tools/call` of `cloud.credentials`
+  to `<issuer>/mcp` (a person's approval id goes as the `_authfi_approval_id` argument), reads the handle or the hold
+  from the tool result, and is sent once, never retried. The secret is redeemed once at
+  `POST <issuer>/mcp/cloud/credentials/{credential_id}/secret`. The API of `cloud.credentials`, `cloud.secret` and
+  `cloud.fetchCredential` is unchanged; a refusal is still an `APIError` with its `ECLOUDCRED` code.
 
 
 ### Added

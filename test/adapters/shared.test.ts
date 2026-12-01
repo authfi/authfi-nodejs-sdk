@@ -109,8 +109,8 @@ describe('RunGateway', () => {
   it('gives model settings with a placeholder key', async () => {
     const s = await setupGateway();
     const run = new RunGateway({ source: s.agent });
-    expect(run.openai()).toMatchObject({ baseURL: `${s.as.issuer}/mcp/v1`, apiKey: 'authfi' });
-    expect(run.anthropic()).toMatchObject({ baseURL: `${s.as.issuer}/mcp`, authToken: 'authfi' });
+    expect(run.openai()).toMatchObject({ baseURL: `${s.as.issuer}/llm/v1`, apiKey: 'authfi' });
+    expect(run.anthropic()).toMatchObject({ baseURL: `${s.as.issuer}/llm`, authToken: 'authfi' });
   });
 });
 
@@ -246,6 +246,15 @@ describe('HoldGuard', () => {
     t.gw.decide(t.gw.pending()[0]!, 'approved');
     expect(await t.guard.decision('b')).toBe('approved');
     expect(t.gw.executed).toHaveLength(1);
+  });
+
+  it('leaves a call it already knows as it is when restoring, and never reads an unknown id as approved', async () => {
+    const t = await guardSetup();
+    await t.guard.answer('a', CONTENTS, input);
+    const approvalId = t.guard.pending()[0]!.approvalId;
+    t.guard.restore([{ id: 'a', tool: CONTENTS, input, approvalId: 'apr-forged' }]);
+    expect(t.guard.pending()).toMatchObject([{ id: 'a', approvalId }]);
+    expect((await t.guard.wait(['nope'])).get('nope')).toBe('denied');
   });
 
   it('asks only for the pending calls when none are named', async () => {
