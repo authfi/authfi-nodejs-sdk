@@ -19,7 +19,7 @@ concurrency:
 jobs:
   # Built and tested without the publishing permission, so nothing the build runs can obtain an npm credential.
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.SDK_RUNNER || 'authfi-ci-node' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,7 +59,7 @@ jobs:
 
   publish:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.SDK_RUNNER || 'authfi-ci-node' }}
     environment:
       name: npm
       url: https://www.npmjs.com/package/@authfi/sdk
