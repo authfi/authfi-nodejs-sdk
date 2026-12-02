@@ -299,4 +299,23 @@ describe('sub-agents', () => {
     const sub = await agent.subAgent({ name: 'kid', profile: 'worker', permissions: exact });
     expect(sub.permissions).toHaveLength(64);
   });
+
+  it('refuses a grandchild whose root or chain does not extend its parent', async () => {
+    for (const forge of [
+      (d: Record<string, unknown>) => (
+        (d.root_agent_id = 'agt_forged'),
+        (d.chain = [d.parent_agent_id, 'agt_forged'])
+      ),
+      (d: Record<string, unknown>) => (d.chain = [d.parent_agent_id, 'agt_forged', AGENT_ID]),
+      (d: Record<string, unknown>) => (d.chain = [d.parent_agent_id, AGENT_ID, AGENT_ID]),
+      (d: Record<string, unknown>) => (d.depth = 5),
+    ]) {
+      const { agent, hooks } = await setup();
+      const one = await agent.subAgent({ name: 'one', profile: 'worker', permissions: ['mcp:crm.read'] });
+      hooks.tamper = forge;
+      await expect(
+        one.subAgent({ name: 'two', profile: 'worker', permissions: ['mcp:crm.read'] }),
+      ).rejects.toMatchObject({ code: 'response_invalid' });
+    }
+  });
 });

@@ -186,20 +186,26 @@ export async function spawnSubAgent(
   post: PostAsParent,
   bound: DPoPSigner | undefined,
   sendTo: () => readonly string[],
-  parentAgentId: string,
+  parent: { readonly agentId: string; readonly rootAgentId: string; readonly chain: readonly string[] },
   inheritedFramework: string | undefined,
   request: SubAgentRequest,
 ): Promise<SubAgent> {
   const body = subAgentBody(request, inheritedFramework);
   const url = `${await core.apiOrigin(request.signal)}${SUB_AGENT_PATH}`;
   const { grant, token } = parseSubAgent(await post(url, body, request.signal), url);
-  if (grant.agentId === parentAgentId || grant.parentAgentId !== parentAgentId) {
+  const expected = [parent.agentId, ...parent.chain];
+  if (
+    grant.agentId === parent.agentId ||
+    grant.parentAgentId !== parent.agentId ||
+    grant.rootAgentId !== parent.rootAgentId ||
+    grant.depth !== expected.length ||
+    grant.chain.length !== expected.length ||
+    grant.chain.some((id, n) => id !== expected[n])
+  ) {
     throw new TransportError(
       'response_invalid',
-      `${url} answered a sub-agent that is not a child of its parent`,
-      {
-        retryable: false,
-      },
+      `${url} answered a sub-agent that does not extend its parent's chain`,
+      { retryable: false },
     );
   }
   return new SubAgent({
@@ -333,7 +339,7 @@ export class SubAgent extends BaseTokenSource {
       (url, body, signal) => this.#postAsSelf(url, body, signal),
       this.#bound,
       this.#sendTo,
-      this.#grant.agentId,
+      { agentId: this.#grant.agentId, rootAgentId: this.#grant.rootAgentId, chain: this.#grant.chain },
       this.#framework,
       request,
     );
