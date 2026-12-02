@@ -33,11 +33,18 @@ import type { Signer } from './agent-key.js';
 import { clientAssertion } from './assertion.js';
 import { DelegatedToken } from './delegated.js';
 import { spawnSubAgent, type SubAgent, type SubAgentRequest } from './sub-agent.js';
+
 import { Gateway, type CloudAccess } from '../gateway/gateway.js';
 import { Mandate, MANDATE_DETAIL_TYPE, type MandatePending } from './mandate.js';
 import { noAssertion } from './no-assertion.js';
 import { observeOnlyRefusal } from './observe-only.js';
 import { refuseNested, runInMandate } from './scope.js';
+
+/** An agent's own credential for one request: the header and, when bound, the key's proof. */
+interface OwnCredential {
+  authorization: string;
+  dpop: { signer: DPoPSigner; accessToken: Secret } | undefined;
+}
 
 /**
  * How an instance of the agent signs in instead of presenting a key (see `InstanceAuth`). It returns the
@@ -390,9 +397,7 @@ export class AgentAuth extends BaseTokenSource {
    * How a call to the agent's own API proves who sends it: the agent's token with a proof by the key it is bound
    * to (`Authorization: DPoP`), or Bearer when the platform left it unbound.
    */
-  async #ownCredential(
-    signal?: AbortSignal,
-  ): Promise<{ authorization: string; dpop: { signer: DPoPSigner; accessToken: Secret } | undefined }> {
+  async #ownCredential(signal?: AbortSignal): Promise<OwnCredential> {
     const { token, signer } = await this.#own(signal);
     return {
       authorization: `${signer === undefined ? 'Bearer' : 'DPoP'} ${token.reveal()}`,
@@ -405,7 +410,14 @@ export class AgentAuth extends BaseTokenSource {
     url: string,
     request: { contentType: string; body: string; signal?: AbortSignal | undefined },
   ): Promise<HttpResponse> {
-    const credential = await this.#ownCredential(request.signal);
+    return this.#sendWithCredential(url, await this.#ownCredential(request.signal), request);
+  }
+
+  #sendWithCredential(
+    url: string,
+    credential: OwnCredential,
+    request: { contentType: string; body: string; signal?: AbortSignal | undefined },
+  ): Promise<HttpResponse> {
     return this.#core.transport.send({
       method: 'POST',
       url,
@@ -1003,11 +1015,18 @@ export class AgentAuth extends BaseTokenSource {
    * platform's check is on `grant.profileCheck`. Give the result to an adapter in the agent's place.
    */
   async subAgent(request: SubAgentRequest): Promise<SubAgent> {
-    const credential = await this.#ownCredential(request.signal);
     return spawnSubAgent(
       this.#core,
-      (url, body, signal) => this.#postWithOwnToken(url, { contentType: 'application/json', body, signal }),
-      credential.dpop?.signer,
+      async (url, body, signal) => {
+        // One credential, read once: the signer returned is the one this request was proved with.
+        const credential = await this.#ownCredential(signal);
+        const res = await this.#sendWithCredential(url, credential, {
+          contentType: 'application/json',
+          body,
+          signal,
+        });
+        return { res, signer: credential.dpop?.signer };
+      },
       () => this.sendTo,
       { agentId: this.agentId, rootAgentId: this.agentId, chain: [] },
       undefined,

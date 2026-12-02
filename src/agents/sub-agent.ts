@@ -31,7 +31,8 @@ export interface SubAgentGrant {
   readonly profile: string;
   /** What the platform's check of the profile came to: `approved`, `observed` or `skipped_no_approved_version`. */
   readonly profileCheck: string;
-  readonly cfgVer: string;
+  /** The root's approved configuration version the token names: a number on the wire, 0 when there is none. */
+  readonly cfgVer: number;
   readonly scope: string;
   readonly tokenType: string;
   readonly expiresIn: number;
@@ -50,8 +51,15 @@ export interface SubAgentRequest {
   readonly signal?: AbortSignal | undefined;
 }
 
-/** How a request reaches the platform with the maker's own credential (an agent's or a sub-agent's). */
-export type PostAsParent = (url: string, body: string, signal?: AbortSignal) => Promise<HttpResponse>;
+/**
+ * How a request reaches the platform with the maker's own credential (an agent's or a sub-agent's). It answers the
+ * signer of the credential the request was sent with, so a sub-agent is bound to the key the platform saw proved.
+ */
+export type PostAsParent = (
+  url: string,
+  body: string,
+  signal?: AbortSignal,
+) => Promise<{ readonly res: HttpResponse; readonly signer: DPoPSigner | undefined }>;
 
 /** What a parent hands a sub-agent it makes; internal to the SDK. */
 export interface SubAgentInit {
@@ -122,8 +130,27 @@ function text(data: Record<string, unknown>, key: string, url: string, res: Http
   return value;
 }
 
-/** Reads the platform's answer to a spawn or a renewal: the sub-agent and its token, or its refusal. */
-export function parseSubAgent(res: HttpResponse, url: string): { grant: SubAgentGrant; token: Secret } {
+/** What a renewal answers: the same agent, what it holds now and a token. The platform sends no lineage. */
+export interface SubAgentRenewal {
+  readonly agentId: string;
+  readonly capabilities: readonly string[];
+  /** 0 when the answer carries none: the spawn's stands. */
+  readonly cfgVer: number;
+  readonly scope: string;
+  readonly tokenType: string;
+  readonly expiresIn: number;
+  readonly token: Secret;
+}
+
+interface Answer {
+  readonly found: Record<string, unknown>;
+  readonly fail: (what: string) => never;
+  readonly list: (key: string) => string[];
+  readonly cfgVer: number;
+  readonly expires: number;
+}
+
+function answerOf(res: HttpResponse, url: string): Answer {
   if (res.status !== 200 && res.status !== 201) throw apiErrorOf(res);
   const data = dataOf(res);
   if (typeof data !== 'object' || data === null) {
@@ -144,6 +171,35 @@ export function parseSubAgent(res: HttpResponse, url: string): { grant: SubAgent
     if (!Array.isArray(v) || !v.every((x) => typeof x === 'string')) return fail(`no ${key}`);
     return v;
   };
+  const cfg = found.cfg_ver;
+  if (cfg !== undefined && cfg !== null && (typeof cfg !== 'number' || !Number.isInteger(cfg) || cfg < 0)) {
+    fail('a cfg_ver that is not a number');
+  }
+  const expires = found.expires_in;
+  if (typeof expires !== 'number' || !Number.isInteger(expires) || expires <= 0) {
+    fail('no positive expires_in');
+  }
+  return { found, fail, list, cfgVer: typeof cfg === 'number' ? cfg : 0, expires: expires as number };
+}
+
+/** Reads a renewal: the agent it is for, what it holds now and the token. Any lineage in the answer is ignored. */
+export function parseSubAgentRenewal(res: HttpResponse, url: string, agentId: string): SubAgentRenewal {
+  const { found, fail, list, cfgVer, expires } = answerOf(res, url);
+  if (text(found, 'agent_id', url, res) !== agentId) fail('a renewal for another agent');
+  return {
+    agentId,
+    capabilities: Object.freeze(list('capabilities')),
+    cfgVer,
+    scope: typeof found.scope === 'string' ? found.scope : '',
+    tokenType: typeof found.token_type === 'string' ? found.token_type : 'Bearer',
+    expiresIn: expires,
+    token: new Secret(text(found, 'access_token', url, res)),
+  };
+}
+
+/** Reads the platform's answer to a spawn: the sub-agent and its token, or its refusal. */
+export function parseSubAgent(res: HttpResponse, url: string): { grant: SubAgentGrant; token: Secret } {
+  const { found, fail, list, cfgVer, expires } = answerOf(res, url);
   const agentId = text(found, 'agent_id', url, res);
   const parentAgentId = text(found, 'parent_agent_id', url, res);
   const rootAgentId = text(found, 'root_agent_id', url, res);
@@ -155,10 +211,6 @@ export function parseSubAgent(res: HttpResponse, url: string): { grant: SubAgent
     fail('a chain that does not run from its parent to its root');
   }
   const capabilities = list('capabilities');
-  const expires = found.expires_in;
-  if (typeof expires !== 'number' || !Number.isInteger(expires) || expires <= 0) {
-    fail('no positive expires_in');
-  }
   return {
     token: new Secret(text(found, 'access_token', url, res)),
     grant: {
@@ -172,10 +224,10 @@ export function parseSubAgent(res: HttpResponse, url: string): { grant: SubAgent
       capabilities: Object.freeze(capabilities),
       profile: typeof found.profile === 'string' ? found.profile : '',
       profileCheck: typeof found.profile_check === 'string' ? found.profile_check : '',
-      cfgVer: typeof found.cfg_ver === 'string' ? found.cfg_ver : '',
+      cfgVer,
       scope: typeof found.scope === 'string' ? found.scope : '',
       tokenType: typeof found.token_type === 'string' ? found.token_type : 'Bearer',
-      expiresIn: expires as number,
+      expiresIn: expires,
     },
   };
 }
@@ -184,7 +236,6 @@ export function parseSubAgent(res: HttpResponse, url: string): { grant: SubAgent
 export async function spawnSubAgent(
   core: Core,
   post: PostAsParent,
-  bound: DPoPSigner | undefined,
   sendTo: () => readonly string[],
   parent: { readonly agentId: string; readonly rootAgentId: string; readonly chain: readonly string[] },
   inheritedFramework: string | undefined,
@@ -192,7 +243,8 @@ export async function spawnSubAgent(
 ): Promise<SubAgent> {
   const body = subAgentBody(request, inheritedFramework);
   const url = `${await core.apiOrigin(request.signal)}${SUB_AGENT_PATH}`;
-  const { grant, token } = parseSubAgent(await post(url, body, request.signal), url);
+  const { res, signer } = await post(url, body, request.signal);
+  const { grant, token } = parseSubAgent(res, url);
   const expected = [parent.agentId, ...parent.chain];
   if (
     grant.agentId === parent.agentId ||
@@ -212,7 +264,7 @@ export async function spawnSubAgent(
     audience: request.audience,
     core,
     post,
-    bound,
+    bound: signer,
     sendTo,
     framework: request.framework ?? inheritedFramework,
     grant,
@@ -306,26 +358,24 @@ export class SubAgent extends BaseTokenSource {
 
   async #renew(signal?: AbortSignal): Promise<void> {
     const url = `${await this.#core.apiOrigin(signal)}${SUB_AGENT_PATH}/${encodeURIComponent(this.#grant.agentId)}/token`;
-    const { grant, token } = parseSubAgent(
-      await this.#post(url, this.#audience ? JSON.stringify({ audience: this.#audience }) : '{}', signal),
+    const { res } = await this.#post(
       url,
+      this.#audience ? JSON.stringify({ audience: this.#audience }) : '{}',
+      signal,
     );
+    const grant = parseSubAgentRenewal(res, url, this.#grant.agentId);
+    // A renewal answered after close() must not bring the credential back.
     if (this.#token === undefined) return;
-    if (grant.agentId !== this.#grant.agentId) {
-      throw new TransportError('response_invalid', `${url} answered a renewal for another agent`, {
-        retryable: false,
-      });
-    }
     this.#grant = {
       ...this.#grant,
       // What it holds is what the platform says now: a grant its parent lost is not in the new token.
       capabilities: grant.capabilities,
-      cfgVer: grant.cfgVer,
+      cfgVer: grant.cfgVer || this.#grant.cfgVer,
       scope: grant.scope,
       tokenType: grant.tokenType,
       expiresIn: grant.expiresIn,
     };
-    this.#token = token;
+    this.#token = grant.token;
     this.#expiresAt = this.#core.clock.now() + grant.expiresIn * 1000;
   }
 
@@ -337,7 +387,6 @@ export class SubAgent extends BaseTokenSource {
     return spawnSubAgent(
       this.#core,
       (url, body, signal) => this.#postAsSelf(url, body, signal),
-      this.#bound,
       this.#sendTo,
       { agentId: this.#grant.agentId, rootAgentId: this.#grant.rootAgentId, chain: this.#grant.chain },
       this.#framework,
@@ -345,9 +394,13 @@ export class SubAgent extends BaseTokenSource {
     );
   }
 
-  async #postAsSelf(url: string, body: string, signal?: AbortSignal): Promise<HttpResponse> {
+  async #postAsSelf(
+    url: string,
+    body: string,
+    signal?: AbortSignal,
+  ): Promise<{ res: HttpResponse; signer: DPoPSigner | undefined }> {
     const token = new Secret(await this.token(signal === undefined ? {} : { signal }));
-    return this.#core.transport.send({
+    const res = await this.#core.transport.send({
       method: 'POST',
       url,
       retry: 'unsafe',
@@ -359,6 +412,7 @@ export class SubAgent extends BaseTokenSource {
       },
       body,
     });
+    return { res, signer: this.#bound };
   }
 
   /** Forgets the credential. A closed sub-agent is not renewed: asking it for a token is an error. */

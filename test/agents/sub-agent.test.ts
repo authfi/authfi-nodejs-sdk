@@ -7,6 +7,10 @@ import { TestClock } from '../support/issuer.js';
 
 const SPAWN = '/apis/regional/v1/ai/agents/subagents';
 
+/** The platform's error envelope (kernel `httpx.WriteErrorWithReason`): `{ error: <code>, error_description }`. */
+const refusal = (code: string, status: number, description = code) =>
+  json({ error: code, error_description: description }, status);
+
 async function setup() {
   const key = await AgentKey.generate();
   const as = await FakeAS.create(key);
@@ -43,7 +47,7 @@ async function setup() {
     }
     return out;
   };
-  const answer = async (child: string, name: string, profile: string, status: number) => {
+  const answer = async (child: string, name: string, profile: string, status: number, renewal = false) => {
     minted += 1;
     const chain = chainOf(child);
     const token = await as.t.sign(
@@ -60,19 +64,24 @@ async function setup() {
       chain,
       profile,
       profile_check: 'approved',
-      cfg_ver: 'cfg_7',
+      cfg_ver: 7,
       capabilities: held.get(child),
       scope: (held.get(child) ?? []).join(' '),
       access_token: token,
       token_type: 'Bearer',
       expires_in: 900,
     };
+    if (renewal) {
+      // What agent-identity's token route answers: the lineage left unset, no name, no profile, no cfg_ver.
+      for (const field of ['wimse_id', 'name', 'profile', 'profile_check', 'cfg_ver']) delete data[field];
+      Object.assign(data, { parent_agent_id: '', root_agent_id: '', depth: 0, chain: null });
+    }
     hooks.tamper?.(data);
     return json({ data }, status);
   };
   as.t.fake.on('POST', `${as.issuer}${SPAWN}`, async (r) => {
     const caller = callerOf(r.headers.get('authorization'));
-    if (caller === undefined || !held.has(caller)) return json({ error: 'unauthorized' }, 401);
+    if (caller === undefined || !held.has(caller)) return refusal('unauthorized', 401);
     const body = JSON.parse(r.body) as {
       name: string;
       profile?: string;
@@ -81,16 +90,13 @@ async function setup() {
     const unknown = Object.keys(body).filter(
       (k) => !['name', 'profile', 'permissions', 'audience', 'framework'].includes(k),
     );
-    if (unknown.length > 0) return json({ error: 'bad_request' }, 400);
-    if (!body.profile) return json({ error: 'ESUBAGENT008' }, 400);
-    if (!profiles.has(body.profile)) return json({ error: 'ESUBAGENT009' }, 403);
-    if (chainOf(caller).length >= 4) return json({ error: 'ESUBAGENT003' }, 403);
+    if (unknown.length > 0) return refusal('bad_request', 400);
+    if (!body.profile) return refusal('ESUBAGENT008', 400);
+    if (!profiles.has(body.profile)) return refusal('ESUBAGENT009', 403);
+    if (chainOf(caller).length >= 4) return refusal('ESUBAGENT003', 403);
     const missing = body.permissions.filter((p) => !(held.get(caller) ?? []).includes(p));
     if (missing.length > 0) {
-      return json(
-        { error: 'ESUBAGENT002', error_description: `a sub-agent cannot hold ${missing.join(' ')}` },
-        403,
-      );
+      return refusal('ESUBAGENT002', 403, `a sub-agent cannot hold ${missing.join(' ')}`);
     }
     bodies.push(body);
     const child = `agt_sub${String(parents.size + 1)}`;
@@ -98,14 +104,14 @@ async function setup() {
     held.set(child, [...body.permissions]);
     as.t.fake.on('POST', `${as.issuer}${SPAWN}/${child}/token`, async (rr) => {
       if (callerOf(rr.headers.get('authorization')) !== parents.get(child)) {
-        return json({ error: 'ESUBAGENT006' }, 403);
+        return refusal('ESUBAGENT006', 403);
       }
       renewBodies.push(JSON.parse(rr.body) as Record<string, unknown>);
       held.set(
         child,
         (held.get(child) ?? []).filter((p) => (held.get(parents.get(child)!) ?? []).includes(p)),
       );
-      return answer(child, child, body.profile!, 200);
+      return answer(child, child, body.profile!, 200, true);
     });
     return answer(child, body.name, body.profile, 201);
   });
@@ -269,6 +275,54 @@ describe('sub-agents', () => {
     await expect(
       agent.subAgent({ name: 'kid', profile: 'worker', permissions: ['mcp:crm.read'] }),
     ).rejects.toMatchObject({ code: 'response_invalid' });
+  });
+
+  it('renews from the answer the platform really gives: no lineage, no cfg_ver', async () => {
+    const { agent, clock } = await setup();
+    const sub = await agent.subAgent({ name: 'kid', profile: 'worker', permissions: ['mcp:crm.read'] });
+    const first = await sub.token();
+    clock.advance(1_000_000);
+    const second = await sub.token();
+    expect(second).not.toBe(first);
+    expect([sub.parentAgentId, sub.rootAgentId, sub.depth, [...sub.chain]]).toEqual([
+      AGENT_ID,
+      AGENT_ID,
+      1,
+      [AGENT_ID],
+    ]);
+    expect(sub.grant.cfgVer).toBe(7);
+    expect(sub.grant.profile).toBe('worker');
+  });
+
+  it('keeps cfg_ver the number it is on the wire, and refuses one that is not', async () => {
+    const { agent, hooks } = await setup();
+    const sub = await agent.subAgent({ name: 'kid', profile: 'worker', permissions: ['mcp:crm.read'] });
+    expect(sub.grant.cfgVer).toBe(7);
+    expect(typeof sub.grant.cfgVer).toBe('number');
+    for (const bad of ['cfg_7', '7', -1, 1.5, true]) {
+      hooks.tamper = (d) => (d.cfg_ver = bad);
+      await expect(
+        agent.subAgent({ name: 'x', profile: 'worker', permissions: ['mcp:crm.read'] }),
+      ).rejects.toMatchObject({ code: 'response_invalid' });
+    }
+    hooks.tamper = (d) => delete d.cfg_ver;
+    const none = await agent.subAgent({ name: 'x', profile: 'worker', permissions: ['mcp:crm.read'] });
+    expect(none.grant.cfgVer).toBe(0);
+  });
+
+  it('refuses a renewal whose answer is not for it, has no token or no positive life', async () => {
+    for (const tamper of [
+      (d: Record<string, unknown>) => delete d.access_token,
+      (d: Record<string, unknown>) => delete d.capabilities,
+      (d: Record<string, unknown>) => (d.expires_in = 0),
+      (d: Record<string, unknown>) => (d.cfg_ver = 'cfg_7'),
+    ]) {
+      const { agent, hooks, clock } = await setup();
+      const sub = await agent.subAgent({ name: 'kid', profile: 'worker', permissions: ['mcp:crm.read'] });
+      hooks.tamper = tamper;
+      clock.advance(1_000_000);
+      await expect(sub.token()).rejects.toMatchObject({ code: 'response_invalid' });
+    }
   });
 
   it('refuses a renewal answered for another agent', async () => {

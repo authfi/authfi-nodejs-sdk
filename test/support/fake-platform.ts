@@ -26,6 +26,7 @@ import { json, type Recorded } from './fake-fetch.js';
 import { TestIssuer } from './issuer.js';
 
 export const AGENT = 'agt_plat1';
+const SUB_AGENTS = '/apis/regional/v1/ai/agents/subagents';
 export const CONFIG = { version: 7, digest: `sha256:${'a'.repeat(64)}` };
 
 const b64 = (b: Buffer | Uint8Array): string => Buffer.from(b).toString('base64url');
@@ -76,6 +77,13 @@ export class FakePlatform {
   cibaScript: ('pending' | 'slow_down' | 'approve' | 'deny' | 'expire')[] = ['approve'];
   mandateScript: ('pending' | 'approve' | 'deny' | 'expire')[] = ['approve'];
   readonly handles = new Map<string, Handle>();
+  /** What the registered agent holds, and every sub-agent made: id -> its parent, chain and what it holds. */
+  agentHolds = ['mcp:crm.read', 'mcp:crm.write'];
+  readonly subAgents = new Map<string, { parent: string; chain: string[]; held: string[] }>();
+  /** Each renewal let through. */
+  readonly subAgentRenewals: { id: string; body: Record<string, unknown> }[] = [];
+  /** When set, a renewal is answered only once this settles: the parent can be closed meanwhile. */
+  renewalGate: Promise<void> | undefined;
   /** The arguments of each `cloud.credentials` tool call. */
   readonly cloudCalls: Record<string, unknown>[] = [];
   readonly calls: { name: string; mandate: string | undefined; authorization: string | null }[] = [];
@@ -727,8 +735,92 @@ export class FakePlatform {
     });
   }
 
+  /**
+   * agent-identity's sub-agent routes: the caller proves its token's key (the gateway's door), every sub-agent token
+   * is bound to that same key, a spawn answers its lineage and a renewal answers none (the wire carries the zeros).
+   */
+  private async subAgent(r: Recorded): Promise<Response> {
+    const seen = await this.door(r, 'agent');
+    if (seen instanceof Response) return seen;
+    const caller = String(seen.claims.client_id);
+    const refuse = (code: string, status = 403): Response =>
+      json({ error: code, error_description: code }, status);
+    const answer = async (
+      child: string,
+      status: number,
+      lineage: Record<string, unknown>,
+    ): Promise<Response> => {
+      const entry = this.subAgents.get(child)!;
+      this.mints += 1;
+      const token = await this.t.sign(
+        {
+          sub: child,
+          client_id: child,
+          aud: `${this.issuer}/mcp`,
+          parent_agent: entry.parent,
+          agent_chain: entry.chain,
+          n: this.mints,
+          ...(seen.jkt === undefined || !this.bind ? {} : { cnf: { jkt: seen.jkt } }),
+        },
+        { nowSeconds: this.now() },
+      );
+      return json(
+        {
+          data: {
+            ...lineage,
+            agent_id: child,
+            capabilities: entry.held,
+            scope: entry.held.join(' '),
+            access_token: token,
+            token_type: seen.jkt === undefined || !this.bind ? 'Bearer' : 'DPoP',
+            expires_in: this.tokenLifetime,
+          },
+        },
+        status,
+      );
+    };
+    const path = new URL(r.url).pathname;
+    if (path === SUB_AGENTS) {
+      const body = JSON.parse(r.body) as {
+        name: string;
+        profile: string;
+        permissions: string[];
+        audience?: string;
+      };
+      const above = this.subAgents.get(caller);
+      const held = above?.held ?? this.agentHolds;
+      const chain = [caller, ...(above?.chain ?? [])];
+      if (chain.length > 4) return refuse('ESUBAGENT003');
+      if (body.permissions.some((p) => !held.includes(p))) return refuse('ESUBAGENT002');
+      const child = `agt_sub${String(this.subAgents.size + 1)}`;
+      this.subAgents.set(child, { parent: caller, chain, held: [...body.permissions] });
+      return answer(child, 201, {
+        wimse_id: `spiffe://proj.example/ai/agent/${child}`,
+        name: body.name,
+        parent_agent_id: caller,
+        root_agent_id: chain.at(-1),
+        depth: chain.length,
+        chain,
+        profile: body.profile,
+        profile_check: 'approved',
+        cfg_ver: 7,
+      });
+    }
+    const child = path.split('/').at(-2) ?? '';
+    if (this.subAgents.get(child)?.parent !== caller) return refuse('ESUBAGENT006');
+    this.subAgentRenewals.push({ id: child, body: JSON.parse(r.body || '{}') as Record<string, unknown> });
+    if (this.renewalGate !== undefined) await this.renewalGate;
+    return answer(child, 200, { parent_agent_id: '', root_agent_id: '', depth: 0, chain: null });
+  }
+
   serve(): void {
     const { fake } = this.t;
+    fake.on('POST', `${this.origin}${SUB_AGENTS}`, (r) => this.subAgent(r));
+    fake.on(
+      'POST',
+      (u) => u.startsWith(`${this.origin}${SUB_AGENTS}/`) && u.endsWith('/token'),
+      (r) => this.subAgent(r),
+    );
     fake.on('POST', `${this.issuer}/oauth/token`, (r) => this.token(r));
     fake.on('POST', `${this.issuer}/apis/regional/v1/ai/auth/backchannel-authorize`, (r) =>
       this.backchannel(r),
