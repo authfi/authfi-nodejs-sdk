@@ -3,6 +3,18 @@
 All notable changes to this package. It follows [Semantic Versioning](https://semver.org): before
 1.0 a minor version may break, but only with an entry here and one minor version of deprecation.
 
+## Unreleased
+
+#### Added
+
+- **`agent.subAgent({ name, profile, permissions })`** makes a sub-agent: an agent of its own, with an agent id and a
+  WIMSE id the console and the audit tape name, so every call it makes is its own and not its parent's. It is a
+  `TokenSource` that an adapter takes in the agent's place; `sub.run(fn)` or `sub.close()` forgets it. It holds no key,
+  so only its parent can get a token for it, and it holds only what its parent holds: a request for more is
+  `ESUBAGENT002` and nothing is made. `profile` is required, a profile in the registered agent's approved configuration
+  (`sub.grant.profileCheck` says how the platform checked it). Up to four generations; a fifth is `ESUBAGENT003`.
+  Needs sub-agents switched on for the project.
+
 ## 0.2.0
 
 The first public release, on npm as `@authfi/sdk`: `npm install @authfi/sdk`. See [MIGRATION.md](MIGRATION.md) if you ran an earlier build from GitHub.
