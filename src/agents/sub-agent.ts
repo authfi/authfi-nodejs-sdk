@@ -142,7 +142,7 @@ export function parseSubAgent(res: HttpResponse, url: string): { grant: SubAgent
   const list = (key: string): string[] => {
     const v = found[key];
     if (!Array.isArray(v) || !v.every((x) => typeof x === 'string')) return fail(`no ${key}`);
-    return v as string[];
+    return v;
   };
   const agentId = text(found, 'agent_id', url, res);
   const parentAgentId = text(found, 'parent_agent_id', url, res);
