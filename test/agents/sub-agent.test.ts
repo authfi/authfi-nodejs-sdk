@@ -19,6 +19,8 @@ async function setup() {
   const profiles = new Set(['worker', 'reviewer']);
   const bodies: Record<string, unknown>[] = [];
   let minted = 0;
+  const hooks: { tamper?: (d: Record<string, unknown>) => void } = {};
+  const renewBodies: Record<string, unknown>[] = [];
 
   const callerOf = (authorization: string | null): string | undefined => {
     const raw = authorization?.split(' ')[1];
@@ -48,28 +50,25 @@ async function setup() {
       { sub: child, client_id: child, parent_agent: parents.get(child), agent_chain: chain, n: minted },
       { alg: 'EdDSA' },
     );
-    return json(
-      {
-        data: {
-          agent_id: child,
-          wimse_id: `spiffe://proj.example/ai/agent/${child}`,
-          name,
-          parent_agent_id: parents.get(child),
-          root_agent_id: chain.at(-1),
-          depth: chain.length,
-          chain,
-          profile,
-          profile_check: 'approved',
-          cfg_ver: 'cfg_7',
-          capabilities: held.get(child),
-          scope: (held.get(child) ?? []).join(' '),
-          access_token: token,
-          token_type: 'Bearer',
-          expires_in: 900,
-        },
-      },
-      status,
-    );
+    const data: Record<string, unknown> = {
+      agent_id: child,
+      wimse_id: `spiffe://proj.example/ai/agent/${child}`,
+      name,
+      parent_agent_id: parents.get(child),
+      root_agent_id: chain.at(-1),
+      depth: chain.length,
+      chain,
+      profile,
+      profile_check: 'approved',
+      cfg_ver: 'cfg_7',
+      capabilities: held.get(child),
+      scope: (held.get(child) ?? []).join(' '),
+      access_token: token,
+      token_type: 'Bearer',
+      expires_in: 900,
+    };
+    hooks.tamper?.(data);
+    return json({ data }, status);
   };
   as.t.fake.on('POST', `${as.issuer}${SPAWN}`, async (r) => {
     const caller = callerOf(r.headers.get('authorization'));
@@ -101,6 +100,7 @@ async function setup() {
       if (callerOf(rr.headers.get('authorization')) !== parents.get(child)) {
         return json({ error: 'ESUBAGENT006' }, 403);
       }
+      renewBodies.push(JSON.parse(rr.body) as Record<string, unknown>);
       held.set(
         child,
         (held.get(child) ?? []).filter((p) => (held.get(parents.get(child)!) ?? []).includes(p)),
@@ -109,7 +109,7 @@ async function setup() {
     });
     return answer(child, body.name, body.profile, 201);
   });
-  return { as, clock, agent, held, bodies, minted: () => minted, fake: as.t.fake };
+  return { as, clock, agent, held, bodies, hooks, renewBodies, minted: () => minted, fake: as.t.fake };
 }
 
 const claims = (raw: string): Record<string, unknown> =>
@@ -238,5 +238,65 @@ describe('sub-agents', () => {
     await expect(
       sub.subAgent({ name: 'x', profile: 'worker', permissions: ['mcp:crm.read'] }),
     ).rejects.toThrow(/closed/u);
+  });
+
+  it('is not revived by force once closed', async () => {
+    const { agent, minted } = await setup();
+    const sub = await agent.subAgent({ name: 'kid', profile: 'worker', permissions: ['mcp:crm.read'] });
+    sub.close();
+    const before = minted();
+    await expect(sub.token({ force: true })).rejects.toThrow(/closed/u);
+    expect(minted()).toBe(before);
+  });
+
+  it.each([
+    ['no parent', (d: Record<string, unknown>) => delete d.parent_agent_id],
+    ['no root', (d: Record<string, unknown>) => delete d.root_agent_id],
+    ['no depth', (d: Record<string, unknown>) => delete d.depth],
+    ['no chain', (d: Record<string, unknown>) => delete d.chain],
+    ['empty chain', (d: Record<string, unknown>) => (d.chain = [])],
+    ['wrong chain', (d: Record<string, unknown>) => (d.chain = ['agt_other'])],
+    ['no capabilities', (d: Record<string, unknown>) => delete d.capabilities],
+    ['expires -5', (d: Record<string, unknown>) => (d.expires_in = -5)],
+    ['expires 0', (d: Record<string, unknown>) => (d.expires_in = 0)],
+    ['expires text', (d: Record<string, unknown>) => (d.expires_in = 'abc')],
+    ['expires null', (d: Record<string, unknown>) => (d.expires_in = null)],
+    ['no expires', (d: Record<string, unknown>) => delete d.expires_in],
+    ['the parent identity', (d: Record<string, unknown>) => (d.agent_id = AGENT_ID)],
+  ])('fails closed on an answer with %s', async (_name, tamper) => {
+    const { agent, hooks } = await setup();
+    hooks.tamper = tamper;
+    await expect(
+      agent.subAgent({ name: 'kid', profile: 'worker', permissions: ['mcp:crm.read'] }),
+    ).rejects.toMatchObject({ code: 'response_invalid' });
+  });
+
+  it('refuses a renewal answered for another agent', async () => {
+    const { agent, hooks, clock } = await setup();
+    const sub = await agent.subAgent({ name: 'kid', profile: 'worker', permissions: ['mcp:crm.read'] });
+    hooks.tamper = (d) => (d.agent_id = 'agt_someone_else');
+    clock.wall += 1_000_000;
+    await expect(sub.token()).rejects.toMatchObject({ code: 'response_invalid' });
+  });
+
+  it('sends the audience again when it renews', async () => {
+    const { agent, clock, renewBodies } = await setup();
+    const sub = await agent.subAgent({
+      name: 'kid',
+      profile: 'worker',
+      permissions: ['mcp:crm.read'],
+      audience: 'https://api.example/',
+    });
+    clock.wall += 1_000_000;
+    await sub.token();
+    expect(renewBodies).toEqual([{ audience: 'https://api.example/' }]);
+  });
+
+  it('takes exactly the most permissions', async () => {
+    const { agent, held } = await setup();
+    const exact = Array.from({ length: 64 }, (_, n) => `mcp:t${String(n)}.read`);
+    held.get(AGENT_ID)!.push(...exact);
+    const sub = await agent.subAgent({ name: 'kid', profile: 'worker', permissions: exact });
+    expect(sub.permissions).toHaveLength(64);
   });
 });

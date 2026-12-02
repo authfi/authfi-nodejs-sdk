@@ -62,6 +62,8 @@ export interface SubAgentInit {
   readonly framework: string | undefined;
   readonly grant: SubAgentGrant;
   readonly token: Secret;
+  /** The audience the sub-agent was made for, sent again on every renewal. */
+  readonly audience?: string | undefined;
 }
 
 function permissionsOf(values: readonly string[]): string[] {
@@ -131,26 +133,49 @@ export function parseSubAgent(res: HttpResponse, url: string): { grant: SubAgent
     });
   }
   const found = data as Record<string, unknown>;
-  const strings = (v: unknown): string[] =>
-    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  const fail = (what: string): never => {
+    throw new TransportError('response_invalid', `${url} answered ${what}`, {
+      ...contextOf(res),
+      retryable: false,
+    });
+  };
+  const list = (key: string): string[] => {
+    const v = found[key];
+    if (!Array.isArray(v) || !v.every((x) => typeof x === 'string')) return fail(`no ${key}`);
+    return v as string[];
+  };
+  const agentId = text(found, 'agent_id', url, res);
+  const parentAgentId = text(found, 'parent_agent_id', url, res);
+  const rootAgentId = text(found, 'root_agent_id', url, res);
+  if (agentId === parentAgentId || agentId === rootAgentId) fail("an identity that is its parent's");
+  const depth = found.depth;
+  if (typeof depth !== 'number' || !Number.isInteger(depth) || depth < 1) fail('no depth');
+  const chain = list('chain');
+  if (chain[0] !== parentAgentId || chain[chain.length - 1] !== rootAgentId) {
+    fail('a chain that does not run from its parent to its root');
+  }
+  const capabilities = list('capabilities');
   const expires = found.expires_in;
+  if (typeof expires !== 'number' || !Number.isInteger(expires) || expires <= 0) {
+    fail('no positive expires_in');
+  }
   return {
     token: new Secret(text(found, 'access_token', url, res)),
     grant: {
-      agentId: text(found, 'agent_id', url, res),
+      agentId,
       wimseId: typeof found.wimse_id === 'string' ? found.wimse_id : '',
       name: typeof found.name === 'string' ? found.name : '',
-      parentAgentId: typeof found.parent_agent_id === 'string' ? found.parent_agent_id : '',
-      rootAgentId: typeof found.root_agent_id === 'string' ? found.root_agent_id : '',
-      depth: typeof found.depth === 'number' && Number.isInteger(found.depth) ? found.depth : 0,
-      chain: Object.freeze(strings(found.chain)),
-      capabilities: Object.freeze(strings(found.capabilities)),
+      parentAgentId,
+      rootAgentId,
+      depth: depth as number,
+      chain: Object.freeze(chain),
+      capabilities: Object.freeze(capabilities),
       profile: typeof found.profile === 'string' ? found.profile : '',
       profileCheck: typeof found.profile_check === 'string' ? found.profile_check : '',
       cfgVer: typeof found.cfg_ver === 'string' ? found.cfg_ver : '',
       scope: typeof found.scope === 'string' ? found.scope : '',
       tokenType: typeof found.token_type === 'string' ? found.token_type : 'Bearer',
-      expiresIn: typeof expires === 'number' && Number.isFinite(expires) && expires > 0 ? expires : 300,
+      expiresIn: expires as number,
     },
   };
 }
@@ -161,13 +186,24 @@ export async function spawnSubAgent(
   post: PostAsParent,
   bound: DPoPSigner | undefined,
   sendTo: () => readonly string[],
+  parentAgentId: string,
   inheritedFramework: string | undefined,
   request: SubAgentRequest,
 ): Promise<SubAgent> {
   const body = subAgentBody(request, inheritedFramework);
   const url = `${await core.apiOrigin(request.signal)}${SUB_AGENT_PATH}`;
   const { grant, token } = parseSubAgent(await post(url, body, request.signal), url);
+  if (grant.agentId === parentAgentId || grant.parentAgentId !== parentAgentId) {
+    throw new TransportError(
+      'response_invalid',
+      `${url} answered a sub-agent that is not a child of its parent`,
+      {
+        retryable: false,
+      },
+    );
+  }
   return new SubAgent({
+    audience: request.audience,
     core,
     post,
     bound,
@@ -195,6 +231,7 @@ export class SubAgent extends BaseTokenSource {
   #grant: SubAgentGrant;
   #token: Secret | undefined;
   #expiresAt: number;
+  readonly #audience: string | undefined;
 
   constructor(init: SubAgentInit) {
     super(init.core.fetch);
@@ -205,6 +242,7 @@ export class SubAgent extends BaseTokenSource {
     this.#framework = init.framework;
     this.#grant = init.grant;
     this.#token = init.token;
+    this.#audience = init.audience;
     this.#expiresAt = init.core.clock.now() + init.grant.expiresIn * 1000;
   }
 
@@ -262,8 +300,16 @@ export class SubAgent extends BaseTokenSource {
 
   async #renew(signal?: AbortSignal): Promise<void> {
     const url = `${await this.#core.apiOrigin(signal)}${SUB_AGENT_PATH}/${encodeURIComponent(this.#grant.agentId)}/token`;
-    const { grant, token } = parseSubAgent(await this.#post(url, '{}', signal), url);
+    const { grant, token } = parseSubAgent(
+      await this.#post(url, this.#audience ? JSON.stringify({ audience: this.#audience }) : '{}', signal),
+      url,
+    );
     if (this.#token === undefined) return;
+    if (grant.agentId !== this.#grant.agentId) {
+      throw new TransportError('response_invalid', `${url} answered a renewal for another agent`, {
+        retryable: false,
+      });
+    }
     this.#grant = {
       ...this.#grant,
       // What it holds is what the platform says now: a grant its parent lost is not in the new token.
@@ -287,6 +333,7 @@ export class SubAgent extends BaseTokenSource {
       (url, body, signal) => this.#postAsSelf(url, body, signal),
       this.#bound,
       this.#sendTo,
+      this.#grant.agentId,
       this.#framework,
       request,
     );

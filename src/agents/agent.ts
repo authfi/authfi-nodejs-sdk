@@ -1009,6 +1009,7 @@ export class AgentAuth extends BaseTokenSource {
       (url, body, signal) => this.#postWithOwnToken(url, { contentType: 'application/json', body, signal }),
       credential.dpop?.signer,
       () => this.sendTo,
+      this.agentId,
       undefined,
       request,
     );
