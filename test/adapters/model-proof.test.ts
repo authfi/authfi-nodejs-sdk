@@ -47,7 +47,7 @@ describe('a model call proves the key', () => {
     const res = await post(fetch, `${baseURL}/v1/messages`);
 
     expect(res.status).toBe(200);
-    const sent = seen(s, '/llm/v1/messages');
+    const sent = seen(s, '/gateway/llm/v1/messages');
     expect(sent).toHaveLength(2); // the nonce challenge, then the call with the nonce
     expect(sent.every((r) => r.scheme === 'DPoP' && r.proof?.startsWith('eyJ'))).toBe(true);
     expect(s.p.unprovenModelCalls).toEqual([]);
@@ -62,7 +62,7 @@ describe('a model call proves the key', () => {
     const res = await post(run.anthropic().fetch, `${run.gateway.llmUrl}/v1/messages`);
 
     expect(res.status).toBe(200);
-    expect(seen(s, '/llm/v1/messages')).toHaveLength(2);
+    expect(seen(s, '/gateway/llm/v1/messages')).toHaveLength(2);
   });
 
   it('on the OpenAI routes, chat completions and responses', async () => {
@@ -73,7 +73,7 @@ describe('a model call proves the key', () => {
     expect((await post(fetch, `${baseURL}/chat/completions`)).status).toBe(200);
     expect((await post(fetch, `${baseURL}/responses`)).status).toBe(200);
 
-    for (const path of ['/llm/v1/chat/completions', '/llm/v1/responses']) {
+    for (const path of ['/gateway/llm/v1/chat/completions', '/gateway/llm/v1/responses']) {
       const sent = seen(s, path);
       expect(sent.length).toBeGreaterThan(0);
       expect(sent.every((r) => r.scheme === 'DPoP' && r.proof?.startsWith('eyJ'))).toBe(true);
@@ -93,7 +93,7 @@ describe('a model call proves the key', () => {
     expect((await post(anthropic.fetch, `${anthropic.baseURL}/messages`)).status).toBe(200);
 
     expect(s.p.unprovenModelCalls).toEqual([]);
-    for (const path of ['/llm/v1/chat/completions', '/llm/v1/messages']) {
+    for (const path of ['/gateway/llm/v1/chat/completions', '/gateway/llm/v1/messages']) {
       expect(seen(s, path).every((r) => r.scheme === 'DPoP' && r.proof !== null)).toBe(true);
     }
   });
@@ -110,8 +110,10 @@ describe('a model call proves the key', () => {
       expect(((await res.json()) as { error: { code: string } }).error.code).toBe('EMODEL020');
     }
 
-    expect(s.p.unprovenModelCalls).toEqual(['/llm/v1/messages', '/llm/v1/messages']);
-    expect(seen(s, '/llm/v1/messages').every((r) => r.scheme === 'Bearer' && r.proof === null)).toBe(true);
+    expect(s.p.unprovenModelCalls).toEqual(['/gateway/llm/v1/messages', '/gateway/llm/v1/messages']);
+    expect(seen(s, '/gateway/llm/v1/messages').every((r) => r.scheme === 'Bearer' && r.proof === null)).toBe(
+      true,
+    );
     expect(s.warns.filter((w) => w.includes('MCP_MODEL_PROOF_CHECK'))).toHaveLength(1);
   });
 
@@ -122,7 +124,7 @@ describe('a model call proves the key', () => {
     await post(fetch, `${baseURL}/v1/messages`);
 
     const bearer = s.af.agent({ agentId: AGENT, key: s.key, dpop: false });
-    const tools = await bearer.gateway().fetch(`${s.p.issuer}/mcp`, {
+    const tools = await bearer.gateway().fetch(`${s.p.issuer}/gateway/mcp`, {
       method: 'POST',
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
     });
@@ -145,17 +147,17 @@ describe('a model call proves the key', () => {
 
     const claims = (path: string) =>
       decodeJwt((s.p.t.fake.to(`${s.p.issuer}${path}`).at(-1)!.headers.get('authorization') ?? '').slice(5));
-    expect(claims('/llm/v1/messages').aud).toBe(`${s.p.issuer}/llm`);
-    expect(claims('/mcp').aud).toBe(`${s.p.issuer}/mcp`);
+    expect(claims('/gateway/llm/v1/messages').aud).toBe(`${s.p.issuer}/gateway/llm`);
+    expect(claims('/gateway/mcp').aud).toBe(`${s.p.issuer}/gateway/mcp`);
     // one key, so one run id on the platform
-    expect(claims('/llm/v1/messages').cnf).toEqual(claims('/mcp').cnf);
+    expect(claims('/gateway/llm/v1/messages').cnf).toEqual(claims('/gateway/mcp').cnf);
     expect(s.p.refusals.filter((x) => x.includes('wrong door'))).toEqual([]);
   });
 
   it('is refused at the door when a token for the other door is sent (the control leg)', async () => {
     const s = await setup();
-    const mcpToken = await s.agent.headers('POST', `${s.p.issuer}/llm/v1/messages`);
-    const res = await s.p.fetch(`${s.p.issuer}/llm/v1/messages`, {
+    const mcpToken = await s.agent.headers('POST', `${s.p.issuer}/gateway/llm/v1/messages`);
+    const res = await s.p.fetch(`${s.p.issuer}/gateway/llm/v1/messages`, {
       method: 'POST',
       headers: mcpToken,
       body: MESSAGES,

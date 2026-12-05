@@ -177,12 +177,12 @@ export type ToolOutcome =
 /** The response header on which the gateway returns the run it derived from the token. */
 const RUN_HEADER = 'AuthFI-Run-Id';
 
-/** The gateway's own tool that issues a cloud credential handle (the MCP door, `<issuer>/mcp`). */
+/** The gateway's own tool that issues a cloud credential handle (the MCP door, `<issuer>/gateway/mcp`). */
 const CLOUD_TOOL = 'cloud.credentials';
-/** Where a handle's secret is redeemed, under the MCP door: `<issuer>/mcp` + this, with the handle in the path. */
+/** Where a handle's secret is redeemed, under the MCP door: `<issuer>/gateway/mcp` + this, with the handle in the path. */
 const CLOUD_SECRET_PATH = '/cloud/credentials';
 /** The LLM door's model routes: Anthropic Messages, OpenAI Chat Completions and Responses. */
-const MODEL_PATH = /^\/llm\/v1\/(messages|chat\/completions|responses)\/?$/;
+const MODEL_PATH = /^\/gateway\/llm\/v1\/(messages|chat\/completions|responses)\/?$/;
 
 /** The longest credential the platform issues, in seconds. */
 const MAX_CLOUD_SECONDS = 900;
@@ -243,16 +243,16 @@ function str(value: unknown): string | undefined {
 }
 
 /**
- * The project's two doors for one credential: the MCP door (`<issuer>/mcp`, tools and cloud credentials) and the
- * LLM door (`<issuer>/llm`, model calls). A token is for one door: one minted for `/mcp` is refused on `/llm/v1`
+ * The project's two doors for one credential: the MCP door (`<issuer>/gateway/mcp`, tools and cloud credentials) and the
+ * LLM door (`<issuer>/gateway/llm`, model calls). A token is for one door: one minted for `/gateway/mcp` is refused on `/gateway/llm/v1`
  * and the reverse, so the gateway holds a source for each and sends a request only the token of the door it
  * goes to. Made by `agent.gateway()` or `delegatedToken.gateway()`.
  */
 export class Gateway {
   #cloud: CloudAccess | undefined;
-  /** The MCP gateway endpoint, `<issuer>/mcp`. */
+  /** The MCP gateway endpoint, `<issuer>/gateway/mcp`. */
   readonly mcpUrl: string;
-  /** The LLM door, `<issuer>/llm`: the resource a model token is minted for, and the base URL of the Anthropic SDKs. */
+  /** The LLM door, `<issuer>/gateway/llm`: the resource a model token is minted for, and the base URL of the Anthropic SDKs. */
   readonly llmUrl: string;
   /** The agent the credential belongs to (its own, or the actor of a delegated token). */
   readonly agentId: string | undefined;
@@ -264,7 +264,7 @@ export class Gateway {
   readonly kind: 'agent' | 'client_credentials';
   /** This run's id (see {@link Gateway.forRun}): the prefix of each call's `X-Request-Id`. Undefined on a gateway not bound to a run. */
   readonly runId: string | undefined;
-  /** The OTLP/HTTP trace endpoint of the project, `<issuer origin>/otlp/v1/traces`. */
+  /** The OTLP/HTTP trace endpoint of the project, `<issuer origin>/gateway/otlp/v1/traces`. */
   readonly otlpTracesUrl: string;
   #serverRunId: string | undefined;
   #calls = 0;
@@ -281,7 +281,7 @@ export class Gateway {
     options: {
       kind?: 'agent' | 'client_credentials';
       runId?: string | undefined;
-      /** The credential for the LLM door, minted for `<issuer>/llm`. Without it a model call is refused before it is sent. */
+      /** The credential for the LLM door, minted for `<issuer>/gateway/llm`. Without it a model call is refused before it is sent. */
       llm?: TokenSource | undefined;
     } = {},
   ) {
@@ -293,9 +293,9 @@ export class Gateway {
     this.agentId = agentId;
     this.kind = options.kind ?? 'agent';
     this.runId = options.runId;
-    this.mcpUrl = `${core.issuer}/mcp`;
-    this.llmUrl = `${core.issuer}/llm`;
-    this.otlpTracesUrl = `${new URL(core.issuer).origin}/otlp/v1/traces`;
+    this.mcpUrl = `${core.issuer}/gateway/mcp`;
+    this.llmUrl = `${core.issuer}/gateway/llm`;
+    this.otlpTracesUrl = `${new URL(core.issuer).origin}/gateway/otlp/v1/traces`;
     this.#origins = () => core.ownOrigins();
   }
 
@@ -311,7 +311,7 @@ export class Gateway {
   /**
    * The same gateway with `source` as the credential for model calls: a token minted for `llmUrl`
    * (`agent.forResource(gateway.llmUrl)`, or a delegated token exchanged with that `resource`). It is never used for
-   * `/mcp`, and the `/mcp` credential is never used for `/llm`.
+   * `/gateway/mcp`, and the `/gateway/mcp` credential is never used for `/gateway/llm`.
    */
   withLlmSource(source: TokenSource): Gateway {
     return new Gateway(this.#core, this.#source, this.agentId, {
@@ -335,8 +335,8 @@ export class Gateway {
   }
 
   /**
-   * The base URL to give a model provider's SDK: `<issuer>/llm` for the Anthropic SDKs (they add
-   * `/v1/messages`), `<issuer>/llm/v1` for OpenAI-compatible clients.
+   * The base URL to give a model provider's SDK: `<issuer>/gateway/llm` for the Anthropic SDKs (they add
+   * `/v1/messages`), `<issuer>/gateway/llm/v1` for OpenAI-compatible clients.
    */
   modelBaseUrl(api: 'anthropic' | 'openai'): string {
     return api === 'anthropic' ? this.llmUrl : `${this.llmUrl}/v1`;
@@ -546,7 +546,7 @@ export class Gateway {
   }
 
   /**
-   * Fetches a cloud credential's secret, once (`POST <issuer>/mcp/cloud/credentials/{credential_id}/secret`, on the
+   * Fetches a cloud credential's secret, once (`POST <issuer>/gateway/mcp/cloud/credentials/{credential_id}/secret`, on the
    * MCP door, so with the MCP token). Only the instance the handle was issued to can do it, proven by the token's
    * key: a handle read by anyone else is no use. A second fetch is refused (`ECLOUDCRED014`), and so is one after
    * the credential expired. This is for the runtime that calls the cloud, never for a tool result a model reads.
@@ -598,7 +598,7 @@ export class Gateway {
 
   /**
    * Asks the gateway for a short-lived cloud credential: a JSON-RPC `tools/call` of `cloud.credentials` on
-   * `<issuer>/mcp`, the same governed tool a model would call. The answer is a handle (`credentialId`, `account`,
+   * `<issuer>/gateway/mcp`, the same governed tool a model would call. The answer is a handle (`credentialId`, `account`,
    * `role`, `expiresAt`, `scope`), never the secret: fetch that with {@link Gateway.cloudSecret}. A role that needs
    * a person's approval answers `approval_required` with an approval id; call again with `approvalId` once they
    * decided. A refusal is an `APIError` with the gateway's code. The call is sent once and never retried: a retry

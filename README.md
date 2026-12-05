@@ -129,7 +129,7 @@ app.use(authfiErrorHandler());
 
 - **`audience` is required**, with no "skip": your API's client id (machine and agent tokens minted
   with `resource`), and the client ids of the front ends that call it (a person's token names the app
-  they signed in to). AuthFI's own audiences (the issuer, `<issuer>/mcp`, the console) are refused.
+  they signed in to). AuthFI's own audiences (the issuer, `<issuer>/gateway/mcp`, the console) are refused.
 - **`expectedTenantId`** pins the issuer to its tenant. Set it.
 - **Authorize on `permissions` and `roles`.** On person and machine tokens `scope` is what the
   client asked for. In one guard, `permissions` and `scopes` need all, `anyPermission` and `roles`
@@ -260,7 +260,7 @@ console.log(key.publicJwk(), await key.thumbprint());
 // At run time: AUTHFI_ISSUER, AUTHFI_AGENT_ID, AUTHFI_AGENT_KID, AUTHFI_AGENT_KEY_FILE.
 const af = AuthFI.fromEnv();
 const agent = await agentFromEnv(af);
-const res = await agent.fetch(`${af.issuer}/mcp`, { method: 'POST', body });
+const res = await agent.fetch(`${af.issuer}/gateway/mcp`, { method: 'POST', body });
 ```
 
 | | |
@@ -295,7 +295,7 @@ person can consent again, and raises `ConsentExpired` near expiry.
 The agent's tokens for AuthFI are bound to a key the process makes for itself (RFC 9449): it lives in
 memory, is never written down and cannot be read back, so a stolen token, log line or header is of no use
 without it. You write nothing for this. `agent.token()`, `agent.fetch`, `agent.headers(method, url)` and
-every gateway, model, cloud and `/otlp/v1/traces` call send `Authorization: DPoP <token>` and a proof made
+every gateway, model, cloud and `/gateway/otlp/v1/traces` call send `Authorization: DPoP <token>` and a proof made
 for that request; the server's nonce (`use_dpop_nonce`) is answered once. `agent.dpop` is the key a token
 is bound to (undefined for a Bearer one). Acting for a person (`tokenAsUser`, `exchange`) is bound to the
 same key, and the delegated token renews bound. A token for your own API (`forResource`) stays Bearer, because
@@ -341,8 +341,8 @@ is the same as data for code that plans around it.
 `gateway.cloud.credentials({ account, role })` (also `agent.cloud`, `mandate.cloud`) returns a **handle**
 (`credentialId`, `account`, `role`, `expiresAt`, `scope`) and never a secret, so it is safe in a tool result a
 model reads. The runtime that calls the cloud fetches the secret with `cloud.secret(handle)`: once, with the
-same key, and not after it expires (`POST <issuer>/mcp/cloud/credentials/{credential_id}/secret`). The handle
-is issued by a `tools/call` of `cloud.credentials` on `<issuer>/mcp`, the same governed tool a model would call.
+same key, and not after it expires (`POST <issuer>/gateway/mcp/cloud/credentials/{credential_id}/secret`). The handle
+is issued by a `tools/call` of `cloud.credentials` on `<issuer>/gateway/mcp`, the same governed tool a model would call.
 `cloud.fetchCredential(request)` does both for code that is not a tool.
 
 ## Connect from the environment
@@ -355,7 +355,7 @@ gateways and the Vercel AI adapter take as `source`:
   `AUTHFI_AGENT_PRIVATE_KEY` and `AUTHFI_AGENT_KID`), exactly as `agentFromEnv` reads them; `connect()` says
   so once;
 - else a machine client: `AUTHFI_CLIENT_ID` with `AUTHFI_CLIENT_SECRET`. Its token is minted for the
-  gateway (`<issuer>/mcp`, and a second one for `<issuer>/llm`) and reaches the gateways as a client, with no agent id; the gateway records the
+  gateway (`<issuer>/gateway/mcp`, and a second one for `<issuer>/gateway/llm`) and reaches the gateways as a client, with no agent id; the gateway records the
   caller as `client-credentials`.
 
 A missing variable is a `ConfigurationError` that names it. When `@opentelemetry/api` is installed it is
@@ -394,7 +394,7 @@ const authfi = createVercelAI({ source: await connect(), approvalSecret });
 ## Steps to AuthFI
 
 `@authfi/sdk/otel` exports the steps of your framework (model calls, tool calls) to
-`<issuer>/otlp/v1/traces` as OTLP/HTTP protobuf. AuthFI keeps each span as the token's agent's.
+`<issuer>/gateway/otlp/v1/traces` as OTLP/HTTP protobuf. AuthFI keeps each span as the token's agent's.
 
 - The credential is read for every export, so a renewed token is used and none is held in a header; a
   refused token is renewed once.
@@ -402,7 +402,7 @@ const authfi = createVercelAI({ source: await connect(), approvalSecret });
   is on (AuthFI drops them on arrival too).
 - Every span carries `authfi.agent_id` and `authfi.run_id`.
 - **Every gateway call names the step that made it.** Given `@opentelemetry/api` (`connect()` does), each
-  call to `/mcp`, the model routes and the cloud door carries a `traceparent` whose trace id and span id
+  call to `/gateway/mcp`, the model routes and the cloud door carries a `traceparent` whose trace id and span id
   are those of the exported span of the step running at that moment, so a call can be tied to its step.
   `registerAuthFITelemetry` registers an `AsyncLocalStorage` context manager when the process has none
   (without one a framework's span is never active); pass `contextManager: false` to keep your own
@@ -426,18 +426,18 @@ const telemetry = registerAuthFITelemetry({ source: await connect(), global: fal
 
 ## The gateways
 
-`agent.gateway()`, `delegatedToken.gateway()` or `clientCredentials.gateway()` is the project's MCP gateway (`<issuer>/mcp`: tools and cloud
-credentials) and LLM gateway (`<issuer>/llm`: model calls) for that credential. A token is for one door: a token
-minted for `/mcp` is refused on `/llm/v1` and the reverse, so the gateway asks for a second token with
-`resource=<issuer>/llm` for model calls, bound to the same key, and sends each door only its own. A delegated
+`agent.gateway()`, `delegatedToken.gateway()` or `clientCredentials.gateway()` is the project's MCP gateway (`<issuer>/gateway/mcp`: tools and cloud
+credentials) and LLM gateway (`<issuer>/gateway/llm`: model calls) for that credential. A token is for one door: a token
+minted for `/gateway/mcp` is refused on `/gateway/llm/v1` and the reverse, so the gateway asks for a second token with
+`resource=<issuer>/gateway/llm` for model calls, bound to the same key, and sends each door only its own. A delegated
 token holds one token: exchange again with `resource: gateway.llmUrl` and pass it to `gateway.withLlmSource()`.
 
 | | |
 |---|---|
-| `gateway.mcpUrl` | `<issuer>/mcp` |
-| `gateway.llmUrl` | `<issuer>/llm` |
+| `gateway.mcpUrl` | `<issuer>/gateway/mcp` |
+| `gateway.llmUrl` | `<issuer>/gateway/llm` |
 | `gateway.forRun(runId?)` | the same credential for one run: each call's `X-Request-Id` is `<runId>.<n>` (the run id also goes on spans as `authfi.run_id`); `gateway.serverRunId` is the run AuthFI derived, from `AuthFI-Run-Id` |
-| `gateway.modelBaseUrl('anthropic' \| 'openai')` | the base URL for a provider SDK: `<issuer>/llm` (the Anthropic SDKs add `/v1/messages`) or `<issuer>/llm/v1` |
+| `gateway.modelBaseUrl('anthropic' \| 'openai')` | the base URL for a provider SDK: `<issuer>/gateway/llm` (the Anthropic SDKs add `/v1/messages`) or `<issuer>/gateway/llm/v1` |
 | `gateway.fetch` | the credential per request, `X-Request-Id` and `traceparent`, AuthFI's origins only, no redirects; a 401 is `GatewayTokenRefused` |
 | `gateway.readResult(result)` | a `ToolOutcome`: `allowed`, `refused` (with `code`, `reason`, `requiredScope`) or `approval_required` (with `approvalId`) |
 | `gateway.scopeOf(tool)` | the grant object of a tool, from `tools/list` |

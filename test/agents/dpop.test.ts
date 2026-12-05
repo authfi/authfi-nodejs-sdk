@@ -3,7 +3,7 @@ import { decodeJwt } from 'jose';
 import { AGENT } from '../support/fake-platform.js';
 import { call, person, platform } from '../support/platform-setup.js';
 
-const mcp = (p: { issuer: string }) => `${p.issuer}/mcp`;
+const mcp = (p: { issuer: string }) => `${p.issuer}/gateway/mcp`;
 
 describe("DPoP: the agent's tokens are bound to this process's key", () => {
   it('mints a token bound to the key, and says so', async () => {
@@ -35,7 +35,7 @@ describe("DPoP: the agent's tokens are bound to this process's key", () => {
 
   it('headers() gives a fresh proof for the method and URL asked for', async () => {
     const { agent, p } = await platform();
-    const url = `${p.issuer}/llm/v1/messages`;
+    const url = `${p.issuer}/gateway/llm/v1/messages`;
     const h = await agent.headers('POST', url);
     expect(h.authorization).toMatch(/^DPoP eyJ/);
     const claims = decodeJwt(h.dpop!);
@@ -62,7 +62,7 @@ describe("DPoP: the agent's tokens are bound to this process's key", () => {
     expect(p.refusals.at(-1)).toContain('jti replayed');
 
     // a proof for another URL
-    const other = await agent.headers('POST', `${p.issuer}/llm/v1/messages`);
+    const other = await agent.headers('POST', `${p.issuer}/gateway/llm/v1/messages`);
     expect((await send(other)).status).toBe(401);
     expect(p.refusals.at(-1)).toContain('htu');
 
@@ -96,7 +96,7 @@ describe("DPoP: the agent's tokens are bound to this process's key", () => {
     expect(p.t.fake.to(mcp(p)).filter((r) => r.body.includes('cloud.credentials'))).toHaveLength(2);
     // the redeem is on the MCP door too, with its own nonce
     if (out.kind === 'issued') await agent.gateway().cloudSecret(out.handle.credentialId);
-    expect(p.t.fake.to(`${p.issuer}/mcp/cloud/credentials/cred_1/secret`)).toHaveLength(2);
+    expect(p.t.fake.to(`${p.issuer}/gateway/mcp/cloud/credentials/cred_1/secret`)).toHaveLength(2);
     expect(af).toBeDefined();
   });
 
@@ -122,7 +122,7 @@ describe("DPoP: the agent's tokens are bound to this process's key", () => {
 
   it('a token for AuthFI itself from forResource is bound', async () => {
     const { agent, p } = await platform();
-    const own = agent.forResource(`${p.issuer}/mcp`);
+    const own = agent.forResource(`${p.issuer}/gateway/mcp`);
     const headers = await own.headers('POST', mcp(p));
     expect(headers.authorization).toMatch(/^DPoP /);
     expect(own.dpop).toBeDefined();
@@ -206,9 +206,9 @@ describe('acting for a person is bound to the same key', () => {
     expect(delegated.dpop).toBeUndefined();
     const res = await delegated
       .gateway()
-      .fetch(`${p.issuer}/mcp`, { method: 'POST', body: call('billing__lookup') });
+      .fetch(`${p.issuer}/gateway/mcp`, { method: 'POST', body: call('billing__lookup') });
     expect(res.status).toBe(200);
-    expect(p.t.fake.to(`${p.issuer}/mcp`).at(-1)!.headers.get('authorization')).toMatch(/^Bearer /);
+    expect(p.t.fake.to(`${p.issuer}/gateway/mcp`).at(-1)!.headers.get('authorization')).toMatch(/^Bearer /);
   });
 
   it('token exchange for a customer API stays Bearer', async () => {

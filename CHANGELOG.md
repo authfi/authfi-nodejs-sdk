@@ -9,6 +9,12 @@ The first public release, on npm as `@authfi/sdk`: `npm install @authfi/sdk`. Se
 
 ### Also in this release
 
+#### Changed
+
+- **The gateway's doors are under `/gateway`.** Tools are `<issuer>/gateway/mcp`, models `<issuer>/gateway/llm` (and `/gateway/llm/v1`),
+  the cloud secret redeem `<issuer>/gateway/mcp/cloud/credentials/{id}/secret` and the trace export `<issuer origin>/gateway/otlp/v1/traces`.
+  A token names the door's resource at that spelling (`resource=<issuer>/gateway/mcp`). A base URL you wrote by hand must follow.
+
 #### Added
 
 - **`event.requestId`** on a webhook event: the id of the request that caused it, when the platform sent one.

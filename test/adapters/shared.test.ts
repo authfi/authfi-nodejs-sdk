@@ -92,7 +92,7 @@ describe('RunGateway', () => {
     const s = await setupGateway();
     const run = new RunGateway({ source: s.agent, runId: 'r9', otel, logger: s.logger });
     const call = (headers: Record<string, string> = {}) =>
-      run.fetch(s.as.issuer + '/mcp', {
+      run.fetch(s.as.issuer + '/gateway/mcp', {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...headers },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
@@ -109,8 +109,8 @@ describe('RunGateway', () => {
   it('gives model settings with a placeholder key', async () => {
     const s = await setupGateway();
     const run = new RunGateway({ source: s.agent });
-    expect(run.openai()).toMatchObject({ baseURL: `${s.as.issuer}/llm/v1`, apiKey: 'authfi' });
-    expect(run.anthropic()).toMatchObject({ baseURL: `${s.as.issuer}/llm`, authToken: 'authfi' });
+    expect(run.openai()).toMatchObject({ baseURL: `${s.as.issuer}/gateway/llm/v1`, apiKey: 'authfi' });
+    expect(run.anthropic()).toMatchObject({ baseURL: `${s.as.issuer}/gateway/llm`, authToken: 'authfi' });
   });
 });
 

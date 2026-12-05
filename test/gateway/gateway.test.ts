@@ -155,26 +155,26 @@ describe('reading a tool result', () => {
       }),
     ).toBe('never_allowed');
     expect(gateway.governanceOf({})).toBeUndefined();
-    expect(gateway.modelBaseUrl('anthropic')).toBe(`${as.issuer}/llm`);
-    expect(gateway.modelBaseUrl('openai')).toBe(`${as.issuer}/llm/v1`);
-    expect(gateway.mcpUrl).toBe(`${as.issuer}/mcp`);
-    expect(gateway.llmUrl).toBe(`${as.issuer}/llm`);
+    expect(gateway.modelBaseUrl('anthropic')).toBe(`${as.issuer}/gateway/llm`);
+    expect(gateway.modelBaseUrl('openai')).toBe(`${as.issuer}/gateway/llm/v1`);
+    expect(gateway.mcpUrl).toBe(`${as.issuer}/gateway/mcp`);
+    expect(gateway.llmUrl).toBe(`${as.issuer}/gateway/llm`);
     expect(APPROVAL_ARGUMENT).toBe('_authfi_approval_id');
-    expect(String(gateway)).toBe(`Gateway(${as.issuer}/mcp as ${AGENT_ID})`);
+    expect(String(gateway)).toBe(`Gateway(${as.issuer}/gateway/mcp as ${AGENT_ID})`);
   });
 });
 
 describe('the gateway fetch', () => {
   it('sends the credential and a request id to AuthFI only, and turns a 401 into GatewayTokenRefused', async () => {
     const { gateway, as, fake } = await setup();
-    fake.on('POST', `${as.issuer}/mcp`, (r) =>
+    fake.on('POST', `${as.issuer}/gateway/mcp`, (r) =>
       json({
         auth: r.headers.get('authorization')?.slice(0, 10),
         id: r.headers.get('x-request-id'),
         key: r.headers.get('x-api-key'),
       }),
     );
-    const res = await gateway.fetch(`${as.issuer}/mcp`, {
+    const res = await gateway.fetch(`${as.issuer}/gateway/mcp`, {
       method: 'POST',
       body: '{}',
       headers: { 'x-api-key': 'leak' },
@@ -183,10 +183,12 @@ describe('the gateway fetch', () => {
     await expect(gateway.fetch('https://api.anthropic.com/v1/messages', { method: 'POST' })).rejects.toThrow(
       'refusing to send',
     );
-    fake.on('POST', `${as.issuer}/mcp`, () =>
+    fake.on('POST', `${as.issuer}/gateway/mcp`, () =>
       json({ error: 'invalid_token' }, 401, { 'x-request-id': 'srv-1' }),
     );
-    await expect(gateway.fetch(`${as.issuer}/mcp`, { method: 'POST', body: '{}' })).rejects.toMatchObject({
+    await expect(
+      gateway.fetch(`${as.issuer}/gateway/mcp`, { method: 'POST', body: '{}' }),
+    ).rejects.toMatchObject({
       name: 'GatewayTokenRefused',
       requestId: 'srv-1',
     });
@@ -202,8 +204,8 @@ describe('the gateway fetch', () => {
 });
 
 describe('cloud credentials', () => {
-  const mcp = (issuer: string) => `${issuer}/mcp`;
-  const redeem = (issuer: string, id: string) => `${issuer}/mcp/cloud/credentials/${id}/secret`;
+  const mcp = (issuer: string) => `${issuer}/gateway/mcp`;
+  const redeem = (issuer: string, id: string) => `${issuer}/gateway/mcp/cloud/credentials/${id}/secret`;
   const rpc = (result: unknown) => json({ jsonrpc: '2.0', id: 1, result });
   const handle = (id: string, extra: Record<string, unknown> = {}) => {
     const h = {
@@ -388,67 +390,71 @@ describe('cloud credentials', () => {
 describe('the two doors', () => {
   const aud = (authorization: string | null): unknown => decodeJwt((authorization ?? '').slice(7)).aud;
 
-  it('asks for a second token with resource <issuer>/llm for a model call, and sends each door only its own', async () => {
+  it('asks for a second token with resource <issuer>/gateway/llm for a model call, and sends each door only its own', async () => {
     const { gateway, as, fake } = await setup();
-    fake.on('POST', `${as.issuer}/mcp`, () => json({ jsonrpc: '2.0', id: 1, result: {} }));
-    fake.on('POST', `${as.issuer}/llm/v1/messages`, () => json({ type: 'message' }));
+    fake.on('POST', `${as.issuer}/gateway/mcp`, () => json({ jsonrpc: '2.0', id: 1, result: {} }));
+    fake.on('POST', `${as.issuer}/gateway/llm/v1/messages`, () => json({ type: 'message' }));
     for (let i = 0; i < 2; i++) {
-      await gateway.fetch(`${as.issuer}/mcp`, { method: 'POST', body: '{}' });
-      await gateway.fetch(`${as.issuer}/llm/v1/messages`, { method: 'POST', body: '{}' });
+      await gateway.fetch(`${as.issuer}/gateway/mcp`, { method: 'POST', body: '{}' });
+      await gateway.fetch(`${as.issuer}/gateway/llm/v1/messages`, { method: 'POST', body: '{}' });
     }
     const mints = fake.to(`${as.issuer}/oauth/token`).map((r) => new URLSearchParams(r.body));
     // one token per door, each minted once and cached apart
-    expect(mints.map((f) => f.get('resource'))).toEqual([null, `${as.issuer}/llm`]);
-    const toMcp = fake.to(`${as.issuer}/mcp`).map((r) => aud(r.headers.get('authorization')));
-    const toLlm = fake.to(`${as.issuer}/llm/v1/messages`).map((r) => aud(r.headers.get('authorization')));
-    expect(toMcp).toEqual([`${as.issuer}/mcp`, `${as.issuer}/mcp`]);
-    expect(toLlm).toEqual([`${as.issuer}/llm`, `${as.issuer}/llm`]);
+    expect(mints.map((f) => f.get('resource'))).toEqual([null, `${as.issuer}/gateway/llm`]);
+    const toMcp = fake.to(`${as.issuer}/gateway/mcp`).map((r) => aud(r.headers.get('authorization')));
+    const toLlm = fake
+      .to(`${as.issuer}/gateway/llm/v1/messages`)
+      .map((r) => aud(r.headers.get('authorization')));
+    expect(toMcp).toEqual([`${as.issuer}/gateway/mcp`, `${as.issuer}/gateway/mcp`]);
+    expect(toLlm).toEqual([`${as.issuer}/gateway/llm`, `${as.issuer}/gateway/llm`]);
   });
 
   it('sends the llm token on every model route and the mcp token on the cloud call', async () => {
     const { gateway, as, fake } = await setup();
     const routes = ['messages', 'chat/completions', 'responses'];
-    for (const route of routes) fake.on('POST', `${as.issuer}/llm/v1/${route}`, () => json({}));
-    fake.on('POST', `${as.issuer}/mcp`, () =>
+    for (const route of routes) fake.on('POST', `${as.issuer}/gateway/llm/v1/${route}`, () => json({}));
+    fake.on('POST', `${as.issuer}/gateway/mcp`, () =>
       json({ jsonrpc: '2.0', id: 1, result: { structuredContent: { credential_id: 'c1' } } }),
     );
     for (const route of routes)
       await gateway.fetch(`${gateway.llmUrl}/v1/${route}`, { method: 'POST', body: '{}' });
     await gateway.cloudCredentials({ account: 'a', role: 'r' });
     for (const route of routes)
-      expect(aud(fake.to(`${as.issuer}/llm/v1/${route}`)[0]!.headers.get('authorization'))).toBe(
-        `${as.issuer}/llm`,
+      expect(aud(fake.to(`${as.issuer}/gateway/llm/v1/${route}`)[0]!.headers.get('authorization'))).toBe(
+        `${as.issuer}/gateway/llm`,
       );
-    expect(aud(fake.to(`${as.issuer}/mcp`)[0]!.headers.get('authorization'))).toBe(`${as.issuer}/mcp`);
+    expect(aud(fake.to(`${as.issuer}/gateway/mcp`)[0]!.headers.get('authorization'))).toBe(
+      `${as.issuer}/gateway/mcp`,
+    );
   });
 
   it('keeps the llm token on a gateway made for a run, with the run id on its calls', async () => {
     const { gateway, as, fake } = await setup();
-    fake.on('POST', `${as.issuer}/llm/v1/responses`, () => json({}));
+    fake.on('POST', `${as.issuer}/gateway/llm/v1/responses`, () => json({}));
     const run = gateway.forRun('run-xyz');
     await run.fetch(`${run.llmUrl}/v1/responses`, { method: 'POST', body: '{}' });
-    const sent = fake.to(`${as.issuer}/llm/v1/responses`)[0]!;
-    expect(aud(sent.headers.get('authorization'))).toBe(`${as.issuer}/llm`);
+    const sent = fake.to(`${as.issuer}/gateway/llm/v1/responses`)[0]!;
+    expect(aud(sent.headers.get('authorization'))).toBe(`${as.issuer}/gateway/llm`);
     expect(sent.headers.get('x-request-id')).toBe('run-xyz.1');
   });
 
   it('refuses a model call before sending it when the credential has no token for the llm door', async () => {
     const { agent, as, fake } = await setup();
     const delegated = await agent.exchange(new Secret(await as.t.sign()));
-    fake.on('POST', `${as.issuer}/llm/v1/messages`, () => json({}));
+    fake.on('POST', `${as.issuer}/gateway/llm/v1/messages`, () => json({}));
     await expect(
-      delegated.gateway().fetch(`${as.issuer}/llm/v1/messages`, { method: 'POST', body: '{}' }),
+      delegated.gateway().fetch(`${as.issuer}/gateway/llm/v1/messages`, { method: 'POST', body: '{}' }),
     ).rejects.toThrow(/LLM door/);
-    expect(fake.to(`${as.issuer}/llm/v1/messages`)).toHaveLength(0);
+    expect(fake.to(`${as.issuer}/gateway/llm/v1/messages`)).toHaveLength(0);
     // given its own token for the door, the call goes with that token
-    const llm = await agent.exchange(new Secret(await as.t.sign()), { resource: `${as.issuer}/llm` });
+    const llm = await agent.exchange(new Secret(await as.t.sign()), { resource: `${as.issuer}/gateway/llm` });
     const res = await delegated
       .gateway()
       .withLlmSource(llm)
-      .fetch(`${as.issuer}/llm/v1/messages`, { method: 'POST', body: '{}' });
+      .fetch(`${as.issuer}/gateway/llm/v1/messages`, { method: 'POST', body: '{}' });
     expect(res.status).toBe(200);
-    expect(aud(fake.to(`${as.issuer}/llm/v1/messages`)[0]!.headers.get('authorization'))).toEqual([
-      `${as.issuer}/llm`,
+    expect(aud(fake.to(`${as.issuer}/gateway/llm/v1/messages`)[0]!.headers.get('authorization'))).toEqual([
+      `${as.issuer}/gateway/llm`,
     ]);
   });
 
@@ -466,7 +472,7 @@ describe('the two doors', () => {
 describe('a run on the gateway', () => {
   it('prefixes each call with the run id and exposes the run the gateway derived', async () => {
     const { as, agent, fake } = await setup();
-    as.t.fake.on('POST', `${as.issuer}/mcp`, () =>
+    as.t.fake.on('POST', `${as.issuer}/gateway/mcp`, () =>
       json({ jsonrpc: '2.0', id: 1, result: {} }, 200, { 'AuthFI-Run-Id': 'run_derived' }),
     );
     const run = agent.gateway().forRun('run-abc');
@@ -475,19 +481,19 @@ describe('a run on the gateway', () => {
     expect(run.serverRunId).toBeUndefined();
     await run.fetch(run.mcpUrl, { method: 'POST', body: '{}' });
     await run.fetch(run.mcpUrl, { method: 'POST', body: '{}' });
-    const ids = fake.to(`${as.issuer}/mcp`).map((r) => r.headers.get('x-request-id'));
+    const ids = fake.to(`${as.issuer}/gateway/mcp`).map((r) => r.headers.get('x-request-id'));
     expect(ids).toEqual(['run-abc.1', 'run-abc.2']);
     expect(run.serverRunId).toBe('run_derived');
-    expect(run.otlpTracesUrl).toBe(`${as.issuer}/otlp/v1/traces`);
+    expect(run.otlpTracesUrl).toBe(`${as.issuer}/gateway/otlp/v1/traces`);
     // A caller's valid request id is kept; the agent gateway itself is not bound to a run.
     await run.fetch(run.mcpUrl, { method: 'POST', body: '{}', headers: { 'x-request-id': 'mine-1' } });
-    expect(fake.to(`${as.issuer}/mcp`).at(-1)!.headers.get('x-request-id')).toBe('mine-1');
+    expect(fake.to(`${as.issuer}/gateway/mcp`).at(-1)!.headers.get('x-request-id')).toBe('mine-1');
     expect(agent.gateway().runId).toBeUndefined();
   });
 
   it('makes a run id when none is given, refuses one the platform would drop, and labels an agent', async () => {
     const { agent, fake, as } = await setup();
-    as.t.fake.on('POST', `${as.issuer}/mcp`, () =>
+    as.t.fake.on('POST', `${as.issuer}/gateway/mcp`, () =>
       json({ error: 'invalid_token' }, 401, { 'AuthFI-Run-Id': 'run_x' }),
     );
     const run = agent.gateway().forRun();
@@ -497,14 +503,14 @@ describe('a run on the gateway', () => {
     await expect(run.fetch(run.mcpUrl, { method: 'POST', body: '{}' })).rejects.toBeInstanceOf(Error);
     // A refusal carries the run too.
     expect(run.serverRunId).toBe('run_x');
-    expect(fake.to(`${as.issuer}/mcp`)[0]!.headers.get('user-agent')).toMatch(/\(agent\)$/);
+    expect(fake.to(`${as.issuer}/gateway/mcp`)[0]!.headers.get('user-agent')).toMatch(/\(agent\)$/);
   });
 
   it("keeps a caller's own User-Agent", async () => {
     const { as, agent, fake } = await setup();
-    as.t.fake.on('POST', `${as.issuer}/mcp`, () => json({ jsonrpc: '2.0', id: 1, result: {} }));
+    as.t.fake.on('POST', `${as.issuer}/gateway/mcp`, () => json({ jsonrpc: '2.0', id: 1, result: {} }));
     const g = agent.gateway();
     await g.fetch(g.mcpUrl, { method: 'POST', body: '{}', headers: { 'user-agent': 'my-agent/1' } });
-    expect(fake.to(`${as.issuer}/mcp`)[0]!.headers.get('user-agent')).toBe('my-agent/1');
+    expect(fake.to(`${as.issuer}/gateway/mcp`)[0]!.headers.get('user-agent')).toBe('my-agent/1');
   });
 });

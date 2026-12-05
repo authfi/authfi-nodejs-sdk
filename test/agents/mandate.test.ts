@@ -4,7 +4,7 @@ import { Mandate } from '../../src/agents/mandate.js';
 import { HoldGuard, RunGateway, textOf } from '../../src/adapters/shared.js';
 import { call, person, platform } from '../support/platform-setup.js';
 
-const mcp = (p: { issuer: string }) => `${p.issuer}/mcp`;
+const mcp = (p: { issuer: string }) => `${p.issuer}/gateway/mcp`;
 
 async function held() {
   const s = await platform();

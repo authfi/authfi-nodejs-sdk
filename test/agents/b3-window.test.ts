@@ -32,11 +32,16 @@ describe('B3: the DPoP rules turned on', () => {
     const { agent, p, fake } = await platform();
     p.nonce = { gateway: 'g1' };
     p.rotate = true; // a server that keeps asking: the refusal stands after one answer
-    const res = await agent.fetch(`${p.issuer}/mcp`, { method: 'POST', body: call('billing__lookup') });
+    const res = await agent.fetch(`${p.issuer}/gateway/mcp`, {
+      method: 'POST',
+      body: call('billing__lookup'),
+    });
     expect(res.status).toBe(401);
-    await agent.fetch(`${p.issuer}/mcp`, { method: 'POST', body: call('billing__lookup') });
+    await agent.fetch(`${p.issuer}/gateway/mcp`, { method: 'POST', body: call('billing__lookup') });
 
-    const schemes = fake.to(`${p.issuer}/mcp`).map((r) => r.headers.get('authorization')?.split(' ')[0]);
+    const schemes = fake
+      .to(`${p.issuer}/gateway/mcp`)
+      .map((r) => r.headers.get('authorization')?.split(' ')[0]);
     expect(schemes.length).toBeGreaterThanOrEqual(3);
     expect(new Set(schemes)).toEqual(new Set(['DPoP']));
   });
@@ -45,10 +50,13 @@ describe('B3: the DPoP rules turned on', () => {
     const { agent, p, fake } = await platform();
     await agent.token();
     p.nonce = { gateway: 'g9' };
-    const res = await agent.fetch(`${p.issuer}/mcp`, { method: 'POST', body: call('billing__lookup') });
+    const res = await agent.fetch(`${p.issuer}/gateway/mcp`, {
+      method: 'POST',
+      body: call('billing__lookup'),
+    });
     expect(res.status).toBe(200);
 
-    const sent = fake.to(`${p.issuer}/mcp`);
+    const sent = fake.to(`${p.issuer}/gateway/mcp`);
     expect(sent).toHaveLength(2);
     const [asked, answered] = sent.map((r) => claimsOf(r.headers.get('dpop')));
     expect(asked!.jti).not.toBe(answered!.jti);
@@ -58,9 +66,9 @@ describe('B3: the DPoP rules turned on', () => {
 
   it('names the URL without its query in the proof', async () => {
     const { agent, p } = await platform();
-    const headers = await agent.headers('POST', `${p.issuer}/mcp?session=abc#frag`);
+    const headers = await agent.headers('POST', `${p.issuer}/gateway/mcp?session=abc#frag`);
     const claims = claimsOf(headers.dpop ?? null);
-    expect(claims.htu).toBe(`${p.issuer}/mcp`);
+    expect(claims.htu).toBe(`${p.issuer}/gateway/mcp`);
     expect(claims.htm).toBe('POST');
   });
 });

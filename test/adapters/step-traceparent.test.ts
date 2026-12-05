@@ -34,7 +34,7 @@ async function setup() {
   const logger = { debug() {}, info() {}, warn() {}, error() {} };
   const af = new AuthFI({ issuer: as.issuer, fetch: as.t.fake.fetch, logger, otel });
   const options = { source: af.agent({ agentId: AGENT_ID, key }), pollIntervalMs: 100, logger };
-  return { gw, as, options, mcpUrl: `${as.issuer}/mcp` };
+  return { gw, as, options, mcpUrl: `${as.issuer}/gateway/mcp` };
 }
 
 const listTools = (fetchFn: typeof fetch, url: string) =>

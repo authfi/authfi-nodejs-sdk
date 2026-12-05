@@ -77,7 +77,8 @@ export class ClientCredentials extends BaseTokenSource {
     this.#options = options;
     this.#toGateway = internal.gateway !== undefined;
     this.clientId = options.clientId;
-    this.resource = internal.gateway === undefined ? options.resource : `${af.issuer}/${internal.gateway}`;
+    this.resource =
+      internal.gateway === undefined ? options.resource : `${af.issuer}/gateway/${internal.gateway}`;
     this.scope = Object.freeze([...(options.scope ?? [])]);
     this.#auth = {
       method,
@@ -122,7 +123,7 @@ export class ClientCredentials extends BaseTokenSource {
 
   /**
    * The project's MCP and LLM gateways with this client's tokens. A gateway token is its own: one for
-   * `<issuer>/mcp` and one for `<issuer>/llm` (a token is for one door), sent to AuthFI's origins only, whatever
+   * `<issuer>/gateway/mcp` and one for `<issuer>/gateway/llm` (a token is for one door), sent to AuthFI's origins only, whatever
    * `resource` this credential was made with. The gateway sees a client, not an agent: it records
    * the caller as `client-credentials`, and the calls carry no agent id.
    */

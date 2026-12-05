@@ -17,6 +17,6 @@ const source = await connect();   // AUTHFI_ISSUER and AUTHFI_AGENT_ID; keyless 
 | Express (protect an API) | `@authfi/sdk/express` | [express](express.md) |
 
 Start with the [quickstart](../quickstart.md). The framework packages are optional peers: install the ones you use.
-In every adapter, models go through `<issuer>/llm`, tools through `<issuer>/mcp`, a call a person must approve pauses
+In every adapter, models go through `<issuer>/gateway/llm`, tools through `<issuer>/gateway/mcp`, a call a person must approve pauses
 and resumes on the person's decision, and the token is attached to each request by the adapter and never appears in
 a framework setting or a trace.

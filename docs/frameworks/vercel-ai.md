@@ -27,7 +27,7 @@ while (authfi.pendingApprovals(result).length > 0) {            // a call a pers
 }
 ```
 
-- **Model** through `<issuer>/llm`, **tools** through `<issuer>/mcp`, the agent's token on each request.
+- **Model** through `<issuer>/gateway/llm`, **tools** through `<issuer>/gateway/mcp`, the agent's token on each request.
 - **Approval** is the AI SDK's own approval request; `awaitApprovals` resumes it only on AuthFI's decision. An approval the
   app makes up is refused, and the model never reads the approval id.
 - **Steps:** `await authfi.exportSteps()` sends model and tool steps to AuthFI, with no content unless you turn it on.

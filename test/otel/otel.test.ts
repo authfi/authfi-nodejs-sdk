@@ -44,7 +44,7 @@ async function setup() {
     logger,
   });
   const agent = af.agent({ agentId: AGENT_ID, key });
-  const url = `${as.issuer}/otlp/v1/traces`;
+  const url = `${as.issuer}/gateway/otlp/v1/traces`;
   as.t.fake.on('POST', url, () => proto(new Uint8Array()));
   return { as, af, agent, url, fake: as.t.fake };
 }

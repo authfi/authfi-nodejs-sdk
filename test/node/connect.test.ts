@@ -39,7 +39,7 @@ async function project() {
   t.fake.on('POST', `${ISSUER}/oauth/token`, () =>
     json({ access_token: 'at-1', token_type: 'Bearer', expires_in: 900 }),
   );
-  t.fake.on('POST', `${ISSUER}/mcp`, () => json({ jsonrpc: '2.0', id: 1, result: {} }));
+  t.fake.on('POST', `${ISSUER}/gateway/mcp`, () => json({ jsonrpc: '2.0', id: 1, result: {} }));
   return t;
 }
 
@@ -73,7 +73,7 @@ describe('connect', () => {
     const gateway = credential.gateway();
     expect(gateway.agentId).toBeUndefined();
     await gateway.fetch(gateway.mcpUrl, { method: 'POST', body: '{}' });
-    expect(t.fake.to(`${ISSUER}/mcp`)[0]!.headers.get('authorization')).toBe('Bearer at-1');
+    expect(t.fake.to(`${ISSUER}/gateway/mcp`)[0]!.headers.get('authorization')).toBe('Bearer at-1');
     expect(warns).toEqual([]);
     expect(JSON.stringify(credential)).not.toContain('s3cret');
   });
@@ -155,7 +155,9 @@ describe('connect and the active trace', () => {
     const gateway = credential.gateway();
     await otel.trace.getTracer('t').startActiveSpan('step', async (span) => {
       await gateway.fetch(gateway.mcpUrl, { method: 'POST', body: '{}' });
-      expect(t.fake.to(`${ISSUER}/mcp`)[0]!.headers.get('traceparent')).toContain(span.spanContext().traceId);
+      expect(t.fake.to(`${ISSUER}/gateway/mcp`)[0]!.headers.get('traceparent')).toContain(
+        span.spanContext().traceId,
+      );
       span.end();
     });
   });
@@ -172,6 +174,6 @@ describe('connect and the active trace', () => {
       await gateway.fetch(gateway.mcpUrl, { method: 'POST', body: '{}', headers: { traceparent: own } });
       span.end();
     });
-    expect(t.fake.to(`${ISSUER}/mcp`).at(-1)!.headers.get('traceparent')).toBe(own);
+    expect(t.fake.to(`${ISSUER}/gateway/mcp`).at(-1)!.headers.get('traceparent')).toBe(own);
   });
 });

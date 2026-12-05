@@ -65,7 +65,7 @@ const source = await connect();     // reads AUTHFI_ISSUER and AUTHFI_AGENT_ID, 
 There is no secret to paste. The instance makes its own key in memory, the platform checks the attestation, and the
 token is bound to that key: every call proves it holds it.
 
-## 4. One model call through `/llm`, one tool call through `/mcp` (2 minutes)
+## 4. One model call through `/gateway/llm`, one tool call through `/gateway/mcp` (2 minutes)
 
 ```ts
 import { createAnthropic } from '@ai-sdk/anthropic';
@@ -79,8 +79,8 @@ const authfi = createVercelAI({
   source: await connect(),
   approvalSecret: new Secret(process.env.APPROVAL_SECRET ?? ''),
 });
-const model = createAnthropic(authfi.anthropic())('claude-haiku-5-5');   // calls go to <issuer>/llm
-const mcp = await createMCPClient({ transport: authfi.mcpTransport() });  // tools come from <issuer>/mcp
+const model = createAnthropic(authfi.anthropic())('claude-haiku-5-5');   // calls go to <issuer>/gateway/llm
+const mcp = await createMCPClient({ transport: authfi.mcpTransport() });  // tools come from <issuer>/gateway/mcp
 const tools = authfi.tools(await mcp.tools());
 
 const messages: ModelMessage[] = [{ role: 'user', content: 'List the tools you have, then use one.' }];

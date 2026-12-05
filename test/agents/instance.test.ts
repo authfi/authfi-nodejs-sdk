@@ -93,7 +93,7 @@ describe('connect() signs in as an instance on a bound workload', () => {
     const agent = await connect(env, options);
     const res = await agent
       .gateway()
-      .fetch(`${p.issuer}/mcp`, { method: 'POST', body: call('billing__lookup') });
+      .fetch(`${p.issuer}/gateway/mcp`, { method: 'POST', body: call('billing__lookup') });
     expect(res.status).toBe(200);
     const headers = await (agent as InstanceAuth)
       .forResource('api_orders', { sendTo: ['https://orders.example.com'] })
@@ -597,7 +597,7 @@ describe('an instance admitted only to be observed', () => {
     const agent = (await connect({ ...NO_CONFIG(env), AUTHFI_CONFIG_OBSERVE: '1' }, options)) as InstanceAuth;
     const gateway = await agent
       .gateway()
-      .fetch(`${p.issuer}/mcp`, { method: 'POST', body: call('billing__lookup') });
+      .fetch(`${p.issuer}/gateway/mcp`, { method: 'POST', body: call('billing__lookup') });
     expect(gateway.status).toBe(200);
     for (const asks of [
       () => agent.requestUserToken({ loginHint: 'a@b.c', bindingMessage: 'Refund' }),

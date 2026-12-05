@@ -94,7 +94,7 @@ export class LangChainAdapter {
     return this.#run.runId;
   }
 
-  /** The project's MCP gateway, `<issuer>/mcp`. */
+  /** The project's MCP gateway, `<issuer>/gateway/mcp`. */
   get mcpUrl(): string {
     return this.#run.gateway.mcpUrl;
   }

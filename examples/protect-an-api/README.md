@@ -15,7 +15,7 @@ node --env-file=.env --import tsx server.ts
 - a person's token names the **front end** they signed in to.
 
 So list your API's client id and the client ids of the front ends that call it. AuthFI's own
-audiences (the issuer, `<issuer>/mcp`, the console) are refused at startup: accepting them would let a
+audiences (the issuer, `<issuer>/gateway/mcp`, the console) are refused at startup: accepting them would let a
 token minted for the gateway be replayed at your API.
 
 **Permissions, not scope.** Authorize on `permissions` and `roles`. On person and machine tokens

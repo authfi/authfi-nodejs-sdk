@@ -110,8 +110,12 @@ describe("the agent's own token", () => {
 
   it('sends its own token only to AuthFI', async () => {
     const { agent, as, fake } = await setup();
-    fake.on('POST', `${as.issuer}/mcp`, (r) => json({ auth: r.headers.get('authorization')?.slice(0, 10) }));
-    expect(await (await agent.fetch(`${as.issuer}/mcp`, { method: 'POST', body: '{}' })).json()).toEqual({
+    fake.on('POST', `${as.issuer}/gateway/mcp`, (r) =>
+      json({ auth: r.headers.get('authorization')?.slice(0, 10) }),
+    );
+    expect(
+      await (await agent.fetch(`${as.issuer}/gateway/mcp`, { method: 'POST', body: '{}' })).json(),
+    ).toEqual({
       auth: 'Bearer eyJ',
     });
     await expect(agent.fetch('https://api.example.com/')).rejects.toThrow('refusing to send');
@@ -128,7 +132,7 @@ describe("the agent's own token", () => {
       'never a secret',
     );
     expect(() => af.agent({ agentId: AGENT_ID, key, refreshSkewMs: -1 })).toThrow('refreshSkewMs');
-    expect(af.agent({ agentId: AGENT_ID, key, resource: `${af.issuer}/mcp` }).agentId).toBe(AGENT_ID);
+    expect(af.agent({ agentId: AGENT_ID, key, resource: `${af.issuer}/gateway/mcp` }).agentId).toBe(AGENT_ID);
   });
 
   it('reports a project that does not accept its key', async () => {
