@@ -438,6 +438,7 @@ token holds one token: exchange again with `resource: gateway.llmUrl` and pass i
 | `gateway.llmUrl` | `<issuer>/gateway/llm` |
 | `gateway.forRun(runId?)` | the same credential for one run: each call's `X-Request-Id` is `<runId>.<n>` (the run id also goes on spans as `authfi.run_id`); `gateway.serverRunId` is the run AuthFI derived, from `AuthFI-Run-Id` |
 | `gateway.modelBaseUrl('anthropic' \| 'openai')` | the base URL for a provider SDK: `<issuer>/gateway/llm` (the Anthropic SDKs add `/v1/messages`) or `<issuer>/gateway/llm/v1` |
+| `gateway.realtimeUrl`, `await gateway.realtimeHeaders()` | the Realtime door as a `wss` URL, and the headers for its WebSocket upgrade: the LLM door's token and, for a key-bound token, `Authorization: DPoP` with a fresh proof for that connect (call it again on each reconnect). Pass both to the WebSocket library you use; the SDK does not open the socket |
 | `gateway.fetch` | the credential per request, `X-Request-Id` and `traceparent`, AuthFI's origins only, no redirects; a 401 is `GatewayTokenRefused` |
 | `gateway.readResult(result)` | a `ToolOutcome`: `allowed`, `refused` (with `code`, `reason`, `requiredScope`) or `approval_required` (with `approvalId`) |
 | `gateway.scopeOf(tool)` | the grant object of a tool, from `tools/list` |

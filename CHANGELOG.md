@@ -17,6 +17,8 @@ The first public release, on npm as `@authfi/sdk`: `npm install @authfi/sdk`. Se
 
 #### Added
 
+- **`gateway.realtimeUrl` and `gateway.realtimeHeaders()`** for the Realtime door's WebSocket: a key-bound token goes as `Authorization: DPoP` with a fresh proof (RFC 9449) for each connect, a Bearer token as Bearer.
+
 - **`event.requestId`** on a webhook event: the id of the request that caused it, when the platform sent one.
   Several events can share it.
 - **Webhook vectors** carry the event id (UUIDv7) in `id` and the request id in `request_id`, with cases for

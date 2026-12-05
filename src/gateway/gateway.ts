@@ -342,6 +342,32 @@ export class Gateway {
     return api === 'anthropic' ? this.llmUrl : `${this.llmUrl}/v1`;
   }
 
+  /**
+   * The Realtime door, `<issuer>/gateway/llm/v1/realtime`, spelled `wss` (`ws` for a loopback `http` issuer): the URL
+   * to open the WebSocket at. This SDK does not open the socket; pass this URL and {@link realtimeHeaders} to the
+   * WebSocket library the app uses.
+   */
+  get realtimeUrl(): string {
+    return this.#realtimeHttpUrl().replace(/^http/, 'ws');
+  }
+
+  /**
+   * The headers for the Realtime WebSocket upgrade (a `GET`): `Authorization` with the LLM door's token and, for a
+   * token bound to this process's key, `Authorization: DPoP` and a `DPoP` proof (RFC 9449) for `GET` on the door's URL
+   * without query or fragment, with `ath` and a fresh `jti`. A Bearer token goes as Bearer with no proof. A proof is
+   * good for one connect, so call this again for each connection, including a reconnect.
+   */
+  async realtimeHeaders(): Promise<Record<string, string>> {
+    const url = this.#realtimeHttpUrl();
+    requireAllowedOrigin(url, await this.#origins());
+    const source = this.#sourceFor(url);
+    return source.headers('GET', url);
+  }
+
+  #realtimeHttpUrl(): string {
+    return `${this.llmUrl}/v1/realtime`;
+  }
+
   /** The credential for the door `url` is at: the LLM door's own, or the MCP one. Never the other door's. */
   #sourceFor(url: string): TokenSource {
     const u = new URL(url);
