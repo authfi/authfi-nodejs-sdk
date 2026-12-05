@@ -77,7 +77,8 @@ export class ClientCredentials extends BaseTokenSource {
     this.#options = options;
     this.#toGateway = internal.gateway !== undefined;
     this.clientId = options.clientId;
-    this.resource = internal.gateway === undefined ? options.resource : `${af.issuer}/gateway/${internal.gateway}`;
+    this.resource =
+      internal.gateway === undefined ? options.resource : `${af.issuer}/gateway/${internal.gateway}`;
     this.scope = Object.freeze([...(options.scope ?? [])]);
     this.#auth = {
       method,
