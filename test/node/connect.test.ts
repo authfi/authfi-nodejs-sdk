@@ -155,7 +155,9 @@ describe('connect and the active trace', () => {
     const gateway = credential.gateway();
     await otel.trace.getTracer('t').startActiveSpan('step', async (span) => {
       await gateway.fetch(gateway.mcpUrl, { method: 'POST', body: '{}' });
-      expect(t.fake.to(`${ISSUER}/gateway/mcp`)[0]!.headers.get('traceparent')).toContain(span.spanContext().traceId);
+      expect(t.fake.to(`${ISSUER}/gateway/mcp`)[0]!.headers.get('traceparent')).toContain(
+        span.spanContext().traceId,
+      );
       span.end();
     });
   });

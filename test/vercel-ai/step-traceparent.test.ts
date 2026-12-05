@@ -37,7 +37,11 @@ async function setup() {
     pollIntervalMs: 100,
     logger,
   });
-  as.t.fake.on('POST', `${as.issuer}/gateway/otlp/v1/traces`, () => new Response(new Uint8Array(), { status: 200 }));
+  as.t.fake.on(
+    'POST',
+    `${as.issuer}/gateway/otlp/v1/traces`,
+    () => new Response(new Uint8Array(), { status: 200 }),
+  );
   const exported: ReadableSpan[] = [];
   // eslint-disable-next-line @typescript-eslint/unbound-method -- called with its receiver below
   const real = AuthFISpanExporter.prototype.export;

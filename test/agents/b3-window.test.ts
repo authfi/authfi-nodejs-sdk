@@ -32,11 +32,16 @@ describe('B3: the DPoP rules turned on', () => {
     const { agent, p, fake } = await platform();
     p.nonce = { gateway: 'g1' };
     p.rotate = true; // a server that keeps asking: the refusal stands after one answer
-    const res = await agent.fetch(`${p.issuer}/gateway/mcp`, { method: 'POST', body: call('billing__lookup') });
+    const res = await agent.fetch(`${p.issuer}/gateway/mcp`, {
+      method: 'POST',
+      body: call('billing__lookup'),
+    });
     expect(res.status).toBe(401);
     await agent.fetch(`${p.issuer}/gateway/mcp`, { method: 'POST', body: call('billing__lookup') });
 
-    const schemes = fake.to(`${p.issuer}/gateway/mcp`).map((r) => r.headers.get('authorization')?.split(' ')[0]);
+    const schemes = fake
+      .to(`${p.issuer}/gateway/mcp`)
+      .map((r) => r.headers.get('authorization')?.split(' ')[0]);
     expect(schemes.length).toBeGreaterThanOrEqual(3);
     expect(new Set(schemes)).toEqual(new Set(['DPoP']));
   });
@@ -45,7 +50,10 @@ describe('B3: the DPoP rules turned on', () => {
     const { agent, p, fake } = await platform();
     await agent.token();
     p.nonce = { gateway: 'g9' };
-    const res = await agent.fetch(`${p.issuer}/gateway/mcp`, { method: 'POST', body: call('billing__lookup') });
+    const res = await agent.fetch(`${p.issuer}/gateway/mcp`, {
+      method: 'POST',
+      body: call('billing__lookup'),
+    });
     expect(res.status).toBe(200);
 
     const sent = fake.to(`${p.issuer}/gateway/mcp`);

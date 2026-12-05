@@ -182,7 +182,7 @@ const CLOUD_TOOL = 'cloud.credentials';
 /** Where a handle's secret is redeemed, under the MCP door: `<issuer>/gateway/mcp` + this, with the handle in the path. */
 const CLOUD_SECRET_PATH = '/cloud/credentials';
 /** The LLM door's model routes: Anthropic Messages, OpenAI Chat Completions and Responses. */
-const MODEL_PATH = /^\/llm\/v1\/(messages|chat\/completions|responses)\/?$/;
+const MODEL_PATH = /^\/gateway\/llm\/v1\/(messages|chat\/completions|responses)\/?$/;
 
 /** The longest credential the platform issues, in seconds. */
 const MAX_CLOUD_SECONDS = 900;

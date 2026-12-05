@@ -111,7 +111,9 @@ describe('a model call proves the key', () => {
     }
 
     expect(s.p.unprovenModelCalls).toEqual(['/gateway/llm/v1/messages', '/gateway/llm/v1/messages']);
-    expect(seen(s, '/gateway/llm/v1/messages').every((r) => r.scheme === 'Bearer' && r.proof === null)).toBe(true);
+    expect(seen(s, '/gateway/llm/v1/messages').every((r) => r.scheme === 'Bearer' && r.proof === null)).toBe(
+      true,
+    );
     expect(s.warns.filter((w) => w.includes('MCP_MODEL_PROOF_CHECK'))).toHaveLength(1);
   });
 

@@ -198,7 +198,10 @@ describe('the clients the adapter builds', () => {
   it('point a model provider at the project, with a placeholder key replaced by the credential', async () => {
     const t = await setup();
     expect(t.authfi.openai()).toMatchObject({ baseURL: `${t.as.issuer}/gateway/llm/v1`, apiKey: 'authfi' });
-    expect(t.authfi.anthropic()).toMatchObject({ baseURL: `${t.as.issuer}/gateway/llm`, authToken: 'authfi' });
+    expect(t.authfi.anthropic()).toMatchObject({
+      baseURL: `${t.as.issuer}/gateway/llm`,
+      authToken: 'authfi',
+    });
     const res = await t.authfi.anthropic().fetch(`${t.as.issuer}/gateway/llm/v1/messages`, {
       method: 'POST',
       body: JSON.stringify({ model: 'm', messages: [{ role: 'user', content: 'hi' }] }),

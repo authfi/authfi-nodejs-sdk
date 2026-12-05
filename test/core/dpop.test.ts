@@ -109,7 +109,10 @@ describe('a bound credential used as a fetch', () => {
   it("answers the server's nonce once, with a new proof, and keeps the body", async () => {
     const { agent, p } = await platform();
     p.nonce = { gateway: 'fn' };
-    const res = await agent.fetch(`${p.issuer}/gateway/mcp`, { method: 'POST', body: call('billing__lookup') });
+    const res = await agent.fetch(`${p.issuer}/gateway/mcp`, {
+      method: 'POST',
+      body: call('billing__lookup'),
+    });
     expect(res.status).toBe(200);
     const sent = p.t.fake.to(`${p.issuer}/gateway/mcp`);
     expect(sent).toHaveLength(2);
@@ -121,7 +124,10 @@ describe('a bound credential used as a fetch', () => {
     const { agent, p } = await platform();
     p.nonce = { gateway: 'a' };
     p.rotate = true;
-    const res = await agent.fetch(`${p.issuer}/gateway/mcp`, { method: 'POST', body: call('billing__lookup') });
+    const res = await agent.fetch(`${p.issuer}/gateway/mcp`, {
+      method: 'POST',
+      body: call('billing__lookup'),
+    });
     expect(res.status).toBe(401);
     expect(p.t.fake.to(`${p.issuer}/gateway/mcp`)).toHaveLength(2);
     await expect(agent.fetch('https://attacker.example/steal')).rejects.toThrow(
@@ -134,7 +140,8 @@ describe('a bound credential used as a fetch', () => {
     const mandate = await s.agent.mandate('support.refund', { subjectToken: await person(s.p, s.clock) });
     s.p.nonce = { gateway: 'mn' };
     expect(
-      (await mandate.fetch(`${s.p.issuer}/gateway/mcp`, { method: 'POST', body: call('billing__refund') })).status,
+      (await mandate.fetch(`${s.p.issuer}/gateway/mcp`, { method: 'POST', body: call('billing__refund') }))
+        .status,
     ).toBe(200);
     expect(s.p.calls.at(-1)!.mandate).toBe('mnd_1');
     expect(s.p.t.fake.to(`${s.p.issuer}/gateway/mcp`).at(-1)!.headers.get('authorization')).toMatch(/^DPoP /);

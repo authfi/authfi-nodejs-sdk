@@ -157,7 +157,9 @@ describe('no secret is ever in a span', () => {
       expect(sent).toContain('langsmith.span.kind');
       expect(sent).toContain('langsmith.metadata.authfi_agent_id');
       // the export itself went out as DPoP
-      expect(p.t.fake.to(`${p.issuer}/gateway/otlp/v1/traces`)[0]!.headers.get('authorization')).toMatch(/^DPoP /);
+      expect(p.t.fake.to(`${p.issuer}/gateway/otlp/v1/traces`)[0]!.headers.get('authorization')).toMatch(
+        /^DPoP /,
+      );
     }
   });
 });

@@ -54,7 +54,9 @@ describe('a client-credentials token as a gateway source', () => {
     const mints = t.fake.to(`${ISSUER}/oauth/token`).map((r) => new URLSearchParams(r.body).get('resource'));
     expect(mints).toEqual([`${ISSUER}/gateway/mcp`, `${ISSUER}/gateway/llm`]);
     expect(t.fake.to(`${ISSUER}/gateway/mcp`)[0]!.headers.get('authorization')).toBe('Bearer at-1');
-    expect(t.fake.to(`${ISSUER}/gateway/llm/v1/messages`)[0]!.headers.get('authorization')).toBe('Bearer at-2');
+    expect(t.fake.to(`${ISSUER}/gateway/llm/v1/messages`)[0]!.headers.get('authorization')).toBe(
+      'Bearer at-2',
+    );
   });
 
   it('does not change the credential for other APIs, and the gateway is one object', async () => {
@@ -74,9 +76,9 @@ describe('a client-credentials token as a gateway source', () => {
   it('ends the run when the gateway refuses the token, as for an agent', async () => {
     const { t, m2m } = await setup();
     t.fake.on('POST', `${ISSUER}/gateway/mcp`, () => json({ error: 'invalid_token' }, 401));
-    await expect(m2m.gateway().fetch(`${ISSUER}/gateway/mcp`, { method: 'POST', body: '{}' })).rejects.toBeInstanceOf(
-      GatewayTokenRefused,
-    );
+    await expect(
+      m2m.gateway().fetch(`${ISSUER}/gateway/mcp`, { method: 'POST', body: '{}' }),
+    ).rejects.toBeInstanceOf(GatewayTokenRefused);
   });
 
   it("keeps the token's own resource apart from the gateway's", async () => {

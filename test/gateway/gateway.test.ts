@@ -186,7 +186,9 @@ describe('the gateway fetch', () => {
     fake.on('POST', `${as.issuer}/gateway/mcp`, () =>
       json({ error: 'invalid_token' }, 401, { 'x-request-id': 'srv-1' }),
     );
-    await expect(gateway.fetch(`${as.issuer}/gateway/mcp`, { method: 'POST', body: '{}' })).rejects.toMatchObject({
+    await expect(
+      gateway.fetch(`${as.issuer}/gateway/mcp`, { method: 'POST', body: '{}' }),
+    ).rejects.toMatchObject({
       name: 'GatewayTokenRefused',
       requestId: 'srv-1',
     });
@@ -400,7 +402,9 @@ describe('the two doors', () => {
     // one token per door, each minted once and cached apart
     expect(mints.map((f) => f.get('resource'))).toEqual([null, `${as.issuer}/gateway/llm`]);
     const toMcp = fake.to(`${as.issuer}/gateway/mcp`).map((r) => aud(r.headers.get('authorization')));
-    const toLlm = fake.to(`${as.issuer}/gateway/llm/v1/messages`).map((r) => aud(r.headers.get('authorization')));
+    const toLlm = fake
+      .to(`${as.issuer}/gateway/llm/v1/messages`)
+      .map((r) => aud(r.headers.get('authorization')));
     expect(toMcp).toEqual([`${as.issuer}/gateway/mcp`, `${as.issuer}/gateway/mcp`]);
     expect(toLlm).toEqual([`${as.issuer}/gateway/llm`, `${as.issuer}/gateway/llm`]);
   });
@@ -419,7 +423,9 @@ describe('the two doors', () => {
       expect(aud(fake.to(`${as.issuer}/gateway/llm/v1/${route}`)[0]!.headers.get('authorization'))).toBe(
         `${as.issuer}/gateway/llm`,
       );
-    expect(aud(fake.to(`${as.issuer}/gateway/mcp`)[0]!.headers.get('authorization'))).toBe(`${as.issuer}/gateway/mcp`);
+    expect(aud(fake.to(`${as.issuer}/gateway/mcp`)[0]!.headers.get('authorization'))).toBe(
+      `${as.issuer}/gateway/mcp`,
+    );
   });
 
   it('keeps the llm token on a gateway made for a run, with the run id on its calls', async () => {

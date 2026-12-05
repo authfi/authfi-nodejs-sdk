@@ -40,7 +40,7 @@ interface Handle {
 }
 
 /** The LLM door's model routes. */
-const MODEL_ROUTE = /^\/llm\/v1\/(messages|chat\/completions|responses)$/;
+const MODEL_ROUTE = /^\/gateway\/llm\/v1\/(messages|chat\/completions|responses)$/;
 
 export class FakePlatform {
   readonly seen = new Set<string>();
@@ -210,10 +210,10 @@ export class FakePlatform {
     const aud = ([] as unknown[]).concat(claims.aud ?? []);
     const llm = aud.includes(`${this.issuer}/gateway/llm`);
     const mcp = aud.includes(`${this.issuer}/gateway/mcp`);
-    if (path === '/gateway/llm' || path.startsWith('/llm/')) {
-      return llm && !mcp ? undefined : 'wrong door: the LLM door takes only a token for /llm';
+    if (path === '/gateway/llm' || path.startsWith('/gateway/llm/')) {
+      return llm && !mcp ? undefined : 'wrong door: the LLM door takes only a token for /gateway/llm';
     }
-    return llm ? 'wrong door: a token for /llm is refused at /mcp' : undefined;
+    return llm ? 'wrong door: a token for /gateway/llm is refused at /gateway/mcp' : undefined;
   }
 
   // --- tokens ------------------------------------------------------------------------------
@@ -757,7 +757,7 @@ export class FakePlatform {
     fake.on('POST', `${this.issuer}/gateway/llm/v1/responses`, (r) => this.mcp(r));
     fake.on(
       'POST',
-      (u) => /\/mcp\/cloud\/credentials\/[^/]+\/secret$/.test(u),
+      (u) => /\/gateway\/mcp\/cloud\/credentials\/[^/]+\/secret$/.test(u),
       (r) => this.secret(r),
     );
     fake.on('POST', `${this.origin}/apis/regional/v1/ai/agents/attest/challenge`, () => {
