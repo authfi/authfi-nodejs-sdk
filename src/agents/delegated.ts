@@ -129,7 +129,7 @@ export class DelegatedToken extends BaseTokenSource {
 
   /**
    * The project's MCP and LLM gateways, acting for the person with this token. The token goes to the door it was
-   * minted for; give model calls a token for `<issuer>/llm` with `gateway.withLlmSource()`.
+   * minted for; give model calls a token for `<issuer>/gateway/llm` with `gateway.withLlmSource()`.
    */
   gateway(): Gateway {
     this.#gateway ??= new Gateway(this.#core, this, this.actor?.id);

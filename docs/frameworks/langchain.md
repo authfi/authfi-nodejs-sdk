@@ -23,6 +23,6 @@ while (authfi.pendingApprovals().length > 0) {              // a call a person m
 ```
 
 - **Model:** `authfi.anthropic()` is the `clientOptions` for `@langchain/anthropic` (and `authfi.openai()` the settings
-  for `@langchain/openai`): calls go to `<issuer>/llm` with the agent's token.
-- **Tools** from `<issuer>/mcp` under the gateway's names; a refusal is the tool's answer to the model.
+  for `@langchain/openai`): calls go to `<issuer>/gateway/llm` with the agent's token.
+- **Tools** from `<issuer>/gateway/mcp` under the gateway's names; a refusal is the tool's answer to the model.
 - **Approval** is LangGraph's own `interrupt()`, resumed only on AuthFI's decision.

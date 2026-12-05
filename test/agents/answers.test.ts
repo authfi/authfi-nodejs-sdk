@@ -131,7 +131,7 @@ describe('delegated tokens', () => {
     const { agent, as, fake } = await setup();
     const delegated = await agent.exchange(new Secret(await as.t.sign()));
     expect(delegated.sendTo).toEqual([as.issuer]);
-    expect(await delegated.headers('POST', `${as.issuer}/mcp`)).toHaveProperty('authorization');
+    expect(await delegated.headers('POST', `${as.issuer}/gateway/mcp`)).toHaveProperty('authorization');
     const first = await delegated.token();
     expect(await delegated.token({ force: true })).not.toBe(first);
     expect(delegated.expiresAt.getTime()).toBeGreaterThan(Date.now());

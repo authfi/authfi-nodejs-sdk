@@ -19,7 +19,7 @@ Give an AI agent its own identity: a key it holds, and a token minted with it. N
    ```
 
 The agent's token is minted at the project's token endpoint with a fresh five-minute assertion,
-cached, and minted again a minute before it expires. Its audience is the gateway (`<issuer>/mcp`),
+cached, and minted again a minute before it expires. Its audience is the gateway (`<issuer>/gateway/mcp`),
 and `agent.fetch` sends it only to AuthFI. For your own API, use
 `agent.forResource('api_orders', { sendTo: ['https://api.example.com'] })`.
 

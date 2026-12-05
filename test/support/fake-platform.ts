@@ -201,16 +201,16 @@ export class FakePlatform {
   }
 
   /**
-   * The platform's wrong-door rule: a token is for one door. `/llm` takes only a token naming `<issuer>/llm`; `/mcp`
+   * The platform's wrong-door rule: a token is for one door. `/gateway/llm` takes only a token naming `<issuer>/gateway/llm`; `/gateway/mcp`
    * refuses one that names it. A verified mandate root is the one token both doors take.
    */
   private wrongDoor(claims: Record<string, unknown>, url: string): string | undefined {
     if (claims.mandate_id !== undefined) return undefined;
     const path = new URL(url).pathname;
     const aud = ([] as unknown[]).concat(claims.aud ?? []);
-    const llm = aud.includes(`${this.issuer}/llm`);
-    const mcp = aud.includes(`${this.issuer}/mcp`);
-    if (path === '/llm' || path.startsWith('/llm/')) {
+    const llm = aud.includes(`${this.issuer}/gateway/llm`);
+    const mcp = aud.includes(`${this.issuer}/gateway/mcp`);
+    if (path === '/gateway/llm' || path.startsWith('/llm/')) {
       return llm && !mcp ? undefined : 'wrong door: the LLM door takes only a token for /llm';
     }
     return llm ? 'wrong door: a token for /llm is refused at /mcp' : undefined;
@@ -224,7 +224,7 @@ export class FakePlatform {
       {
         sub: AGENT,
         client_id: AGENT,
-        aud: `${this.issuer}/mcp`,
+        aud: `${this.issuer}/gateway/mcp`,
         scope: 'mcp:docs.read',
         n: this.mints,
         ...(jkt === undefined || !this.bind ? {} : { cnf: { jkt: this.bindTo ?? jkt } }),
@@ -320,7 +320,7 @@ export class FakePlatform {
     if (details !== null) return this.startMandate(form, details, actor, jkt);
     if (!actor.startsWith('eyJ')) return json({ error: 'invalid_grant' }, 400);
     return this.access(
-      { sub: 'usr_9', act: { sub: AGENT }, aud: [form.get('resource') ?? `${this.issuer}/mcp`] },
+      { sub: 'usr_9', act: { sub: AGENT }, aud: [form.get('resource') ?? `${this.issuer}/gateway/mcp`] },
       jkt,
     );
   }
@@ -751,10 +751,10 @@ export class FakePlatform {
       (u) => u.startsWith(`${this.issuer}/apis/regional/v1/ai/auth/approvals/`),
       (r) => this.approval(r),
     );
-    fake.on('POST', `${this.issuer}/mcp`, (r) => this.mcp(r));
-    fake.on('POST', `${this.issuer}/llm/v1/messages`, (r) => this.mcp(r));
-    fake.on('POST', `${this.issuer}/llm/v1/chat/completions`, (r) => this.mcp(r));
-    fake.on('POST', `${this.issuer}/llm/v1/responses`, (r) => this.mcp(r));
+    fake.on('POST', `${this.issuer}/gateway/mcp`, (r) => this.mcp(r));
+    fake.on('POST', `${this.issuer}/gateway/llm/v1/messages`, (r) => this.mcp(r));
+    fake.on('POST', `${this.issuer}/gateway/llm/v1/chat/completions`, (r) => this.mcp(r));
+    fake.on('POST', `${this.issuer}/gateway/llm/v1/responses`, (r) => this.mcp(r));
     fake.on(
       'POST',
       (u) => /\/mcp\/cloud\/credentials\/[^/]+\/secret$/.test(u),

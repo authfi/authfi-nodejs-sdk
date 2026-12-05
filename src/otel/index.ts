@@ -1,6 +1,6 @@
 /**
  * The steps of an agent's framework, exported to AuthFI as OpenTelemetry traces. Spans go to
- * `<issuer origin>/otlp/v1/traces` (OTLP/HTTP, protobuf) under the agent's own token, so AuthFI
+ * `<issuer origin>/gateway/otlp/v1/traces` (OTLP/HTTP, protobuf) under the agent's own token, so AuthFI
  * keeps each span as that agent's. The token is read for every export, so a renewed or refreshed
  * token is used and none is held in a header. What was said (prompts, answers, tool arguments and
  * results) is dropped before export unless `captureContent` is on; the gateway drops it too.
@@ -221,7 +221,7 @@ export interface AuthFITelemetry {
 
 /**
  * Sends the steps of the agent's framework to AuthFI: a tracer provider that exports to
- * `<issuer origin>/otlp/v1/traces` under the credential's current token, stamps `authfi.agent_id` and
+ * `<issuer origin>/gateway/otlp/v1/traces` under the credential's current token, stamps `authfi.agent_id` and
  * `authfi.run_id` on every span, and drops content unless `captureContent` is on. To join a step
  * with the gateway's record of the call, build the project with the same `@opentelemetry/api`
  * (`connect()` does): every gateway call then carries the trace id and span id of the step running at

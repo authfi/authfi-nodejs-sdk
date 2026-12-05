@@ -16,7 +16,7 @@ await credential.withMandate(
   async (mandate) => {
     console.log('mandate', mandate.mandateId, 'allows', mandate.tools);
 
-    const res = await mandate.gateway().fetch(`${credential.project.issuer}/mcp`, {
+    const res = await mandate.gateway().fetch(`${credential.project.issuer}/gateway/mcp`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
       body: JSON.stringify({

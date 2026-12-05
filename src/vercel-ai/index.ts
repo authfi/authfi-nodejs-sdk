@@ -380,7 +380,7 @@ export class VercelAIAdapter {
   /**
    * Sends this run's steps (model calls, tool calls) to AuthFI, in one line: registers the AI SDK's
    * own OpenTelemetry integration (`@ai-sdk/otel`) over a tracer provider that exports to
-   * `<issuer>/otlp/v1/traces` under this credential, stamps `authfi.agent_id` and this run's
+   * `<issuer>/gateway/otlp/v1/traces` under this credential, stamps `authfi.agent_id` and this run's
    * `authfi.run_id` on every span, and records no content unless `captureContent` is on. Needs
    * `@ai-sdk/otel`, `@opentelemetry/api`, `@opentelemetry/sdk-trace-base` and
    * `@opentelemetry/otlp-transformer`.

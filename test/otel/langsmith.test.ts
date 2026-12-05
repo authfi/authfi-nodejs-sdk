@@ -132,7 +132,7 @@ describe('no secret is ever in a span', () => {
     for (const capture of [false, true]) {
       const { agent, p } = await platform();
       const bodies: Uint8Array[] = [];
-      p.t.fake.on('POST', `${p.issuer}/otlp/v1/traces`, async (r) => {
+      p.t.fake.on('POST', `${p.issuer}/gateway/otlp/v1/traces`, async (r) => {
         bodies.push(new TextEncoder().encode(r.body));
         return new Response(new Uint8Array(), { headers: { 'content-type': 'application/x-protobuf' } });
       });
@@ -157,7 +157,7 @@ describe('no secret is ever in a span', () => {
       expect(sent).toContain('langsmith.span.kind');
       expect(sent).toContain('langsmith.metadata.authfi_agent_id');
       // the export itself went out as DPoP
-      expect(p.t.fake.to(`${p.issuer}/otlp/v1/traces`)[0]!.headers.get('authorization')).toMatch(/^DPoP /);
+      expect(p.t.fake.to(`${p.issuer}/gateway/otlp/v1/traces`)[0]!.headers.get('authorization')).toMatch(/^DPoP /);
     }
   });
 });
@@ -216,7 +216,7 @@ describe('a gateway decision is a child span in LangSmith words', () => {
 
   it('is recorded as a finished tool child of the step that made the call, with nothing the tool said', async () => {
     const { agent, p, af } = await platform({ otel });
-    p.t.fake.on('POST', `${p.issuer}/mcp`, () =>
+    p.t.fake.on('POST', `${p.issuer}/gateway/mcp`, () =>
       Response.json({
         jsonrpc: '2.0',
         id: 1,
@@ -236,7 +236,7 @@ describe('a gateway decision is a child span in LangSmith words', () => {
     await otel.context.with(otel.trace.setSpan(otel.context.active(), step), async () => {
       const res = await agent
         .gateway()
-        .fetch(`${p.issuer}/mcp`, { method: 'POST', body: call('admin__delete') });
+        .fetch(`${p.issuer}/gateway/mcp`, { method: 'POST', body: call('admin__delete') });
       const outcome = agent.gateway().readResult(((await res.json()) as { result: unknown }).result);
       expect(outcome.kind).toBe('refused');
     });

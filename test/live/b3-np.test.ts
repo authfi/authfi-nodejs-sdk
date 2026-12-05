@@ -50,7 +50,7 @@ const reasonOf = async (res: Response): Promise<string> => {
 
 describe.skipIf(!live)('live on np: B3 from the SDK', () => {
   it('admits the proved call and refuses each broken one', async () => {
-    const mcp = `${ISSUER}/mcp`;
+    const mcp = `${ISSUER}/gateway/mcp`;
     const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
     const mints: { nonceInProof: boolean }[] = [];
     const challenged: number[] = [];
@@ -142,7 +142,7 @@ describe.skipIf(!live)('live on np: B3 from the SDK', () => {
     );
     const wrongToken = new Secret(token.slice(0, -2) + (token.endsWith('AA') ? 'BB' : 'AA'));
     for (const [name, make] of Object.entries({
-      htu: () => proof('POST', `${ISSUER}/mcp/other`),
+      htu: () => proof('POST', `${ISSUER}/gateway/mcp/other`),
       htm: () => proof('GET'),
       ath: () => proof('POST', mcp, wrongToken),
     })) {

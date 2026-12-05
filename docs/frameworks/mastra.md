@@ -21,6 +21,6 @@ await agent.approveToolCall({ runId: out.runId });
 ```
 
 - **Model:** `authfi.openai()` gives the settings for an OpenAI-compatible Mastra model: calls go to
-  `<issuer>/llm/v1` with the agent's token.
-- **Tools** from `<issuer>/mcp` through Mastra's own `MCPClient`, under the gateway's names; a refusal is the tool's answer.
+  `<issuer>/gateway/llm/v1` with the agent's token.
+- **Tools** from `<issuer>/gateway/mcp` through Mastra's own `MCPClient`, under the gateway's names; a refusal is the tool's answer.
 - **Approval** is Mastra's own tool approval, approved only on AuthFI's decision.

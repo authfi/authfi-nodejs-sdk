@@ -64,7 +64,7 @@ export interface AgentOptions {
   readonly key: Signer;
   /**
    * The resource the agent's own token is for, when it is AuthFI's own (the default is the gateway,
-   * `<issuer>/mcp`). For a customer API use `agent.forResource(resource, { sendTo })`.
+   * `<issuer>/gateway/mcp`). For a customer API use `agent.forResource(resource, { sendTo })`.
    */
   readonly resource?: string | undefined;
   /** Mint a new token this long before the current one expires (default 60 000 ms). */
@@ -211,7 +211,7 @@ function approvalOf(data: unknown, url: string): Approval {
  *
  * @example
  * const agent = af.agent({ agentId: 'agt_…', key: await readAgentKey('/run/secrets/agent.pem', { kid: 'k1' }) });
- * const res = await agent.fetch(`${af.issuer}/mcp`, { method: 'POST', body });
+ * const res = await agent.fetch(`${af.issuer}/gateway/mcp`, { method: 'POST', body });
  */
 export class AgentAuth extends BaseTokenSource {
   readonly agentId: string;
@@ -1213,13 +1213,13 @@ export class AgentAuth extends BaseTokenSource {
   }
 
   /**
-   * The project's MCP and LLM doors, with this agent's own tokens: the `<issuer>/mcp` one for tools and cloud
-   * credentials, and a second for `<issuer>/llm` (one resource per token), cached apart and bound to the same key
+   * The project's MCP and LLM doors, with this agent's own tokens: the `<issuer>/gateway/mcp` one for tools and cloud
+   * credentials, and a second for `<issuer>/gateway/llm` (one resource per token), cached apart and bound to the same key
    * so the run stays one.
    */
   gateway(): Gateway {
     this.#gateway ??= new Gateway(this.#core, this, this.agentId, {
-      llm: this.forResource(`${this.#af.issuer}/llm`),
+      llm: this.forResource(`${this.#af.issuer}/gateway/llm`),
     });
     return this.#gateway;
   }

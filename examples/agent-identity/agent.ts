@@ -12,7 +12,7 @@ console.log('capabilities:', [...(await agent.capabilities())]);
 
 // agent.fetch attaches a current token to each request and refuses any origin but AuthFI's.
 try {
-  const res = await agent.fetch(`${af.issuer}/mcp`, {
+  const res = await agent.fetch(`${af.issuer}/gateway/mcp`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),

@@ -79,10 +79,10 @@ async function untilHold(t: Setup) {
 describe('the clients the adapter builds', () => {
   it('point the model provider and the MCP client at the project, with Bearer, no API key, and request ids', async () => {
     const t = await setup({ runId: 'run-1' });
-    expect(t.authfi.anthropic().baseURL).toBe(`${t.as.issuer}/llm/v1`);
+    expect(t.authfi.anthropic().baseURL).toBe(`${t.as.issuer}/gateway/llm/v1`);
     expect(t.authfi.mcpTransport()).toMatchObject({
       type: 'http',
-      url: `${t.as.issuer}/mcp`,
+      url: `${t.as.issuer}/gateway/mcp`,
       redirect: 'error',
     });
     await generate(t, STRUCTURE, [{ role: 'user', content: 'go' }]);
@@ -339,7 +339,7 @@ describe('telemetry', () => {
 
   it("exports the run's steps to AuthFI in one line: the agent's token, the run id, no content", async () => {
     const t = await setup({ runId: 'run-steps' });
-    const url = `${t.as.issuer}/otlp/v1/traces`;
+    const url = `${t.as.issuer}/gateway/otlp/v1/traces`;
     t.as.t.fake.on('POST', url, () => new Response(new Uint8Array(), { status: 200 }));
     const steps = await t.authfi.exportSteps({ scheduleDelayMs: 60_000 });
     try {
@@ -373,7 +373,7 @@ describe('telemetry', () => {
 
   it('exports content only when the adapter allows it', async () => {
     const t = await setup({ runId: 'run-content', captureContent: true });
-    const url = `${t.as.issuer}/otlp/v1/traces`;
+    const url = `${t.as.issuer}/gateway/otlp/v1/traces`;
     t.as.t.fake.on('POST', url, () => new Response(new Uint8Array(), { status: 200 }));
     const steps = await t.authfi.exportSteps({ scheduleDelayMs: 60_000 });
     try {

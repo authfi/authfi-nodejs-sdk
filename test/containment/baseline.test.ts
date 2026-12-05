@@ -43,7 +43,7 @@ describe('configuration fails closed', () => {
     'a path of the issuer as audience': { audience: `${ISSUER}/api` },
     'the AuthFI console as audience': { audience: 'authfi-console' },
     'the AuthFI workspace as audience': { audience: ['api', 'authfi-workspace'] },
-    'the gateway as audience': { audience: `${ISSUER}/mcp` },
+    'the gateway as audience': { audience: `${ISSUER}/gateway/mcp` },
     'an issuer with a query': { issuer: `${ISSUER}?x=1` },
     'a plain http issuer': { issuer: 'http://acme.authfi.io' },
     'an issuer that is not a URL': { issuer: 'acme' },

@@ -102,10 +102,10 @@ export class FakeGateway {
       const a = this.approvals.get(id);
       return a === undefined ? 'unknown' : a.status === 'used' ? 'approved' : a.status;
     };
-    as.t.fake.on('POST', `${as.issuer}/mcp`, (r) => this.#mcp(r));
-    as.t.fake.on('POST', `${as.issuer}/llm/v1/messages`, (r) => this.#model(r));
-    as.t.fake.on('GET', `${as.issuer}/mcp`, () => new Response(null, { status: 405 }));
-    as.t.fake.on('DELETE', `${as.issuer}/mcp`, () => new Response(null, { status: 405 }));
+    as.t.fake.on('POST', `${as.issuer}/gateway/mcp`, (r) => this.#mcp(r));
+    as.t.fake.on('POST', `${as.issuer}/gateway/llm/v1/messages`, (r) => this.#model(r));
+    as.t.fake.on('GET', `${as.issuer}/gateway/mcp`, () => new Response(null, { status: 405 }));
+    as.t.fake.on('DELETE', `${as.issuer}/gateway/mcp`, () => new Response(null, { status: 405 }));
   }
 
   decide(approvalId: string, status: 'approved' | 'denied'): void {
@@ -139,15 +139,15 @@ export class FakeGateway {
     return JSON.stringify(this.modelRequests.map((r) => r.body));
   }
 
-  /** The platform's wrong-door rule: a token names one door, and `/llm` takes only a token naming `/llm`. */
+  /** The platform's wrong-door rule: a token names one door, and `/gateway/llm` takes only a token naming `/gateway/llm`. */
   #authorized(h: Headers, door: 'mcp' | 'llm'): boolean {
     const auth = h.get('authorization') ?? '';
     if (!auth.startsWith('Bearer ') || this.revoked) return false;
     try {
       const claims = decodeJwt(auth.slice(7));
       const aud = ([] as unknown[]).concat(claims.aud ?? []);
-      const llm = aud.includes(`${this.as.issuer}/llm`);
-      const mcp = aud.includes(`${this.as.issuer}/mcp`);
+      const llm = aud.includes(`${this.as.issuer}/gateway/llm`);
+      const mcp = aud.includes(`${this.as.issuer}/gateway/mcp`);
       if (door === 'llm' ? !llm || mcp : llm) return false;
       return claims.iss === this.as.issuer && (claims.exp ?? 0) > Date.now() / 1000;
     } catch {

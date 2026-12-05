@@ -11,7 +11,7 @@ describe('cloud credentials by handle: no secret reaches a model', () => {
     expect(text).not.toMatch(/secret|AKIA|session/i);
     expect(out.handle).toMatchObject({ account: 'acct', role: 'reader', scope: 'cloud.credentials' });
     // the MCP door took the tools/call as DPoP, and the old HTTP door was never used
-    const issue = p.t.fake.to(`${p.issuer}/mcp`).find((r) => r.body.includes('cloud.credentials'))!;
+    const issue = p.t.fake.to(`${p.issuer}/gateway/mcp`).find((r) => r.body.includes('cloud.credentials'))!;
     expect(issue.headers.get('authorization')).toMatch(/^DPoP /);
     expect(p.cloudCalls).toEqual([{ account: 'acct', role: 'reader', duration_seconds: 300 }]);
     expect(p.t.fake.requests.filter((r) => r.url.includes('/mcp/v1/'))).toEqual([]);
@@ -56,7 +56,7 @@ describe('cloud credentials by handle: no secret reaches a model', () => {
   it('is refused when the token is Bearer for a project that bound it: the door takes no unproven bound token', async () => {
     const { agent, p } = await platform();
     const token = await agent.token();
-    const res = await p.fetch(`${p.issuer}/mcp/cloud/credentials/cred_1/secret`, {
+    const res = await p.fetch(`${p.issuer}/gateway/mcp/cloud/credentials/cred_1/secret`, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}` },
       body: '{}',

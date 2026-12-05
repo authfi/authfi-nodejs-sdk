@@ -21,6 +21,6 @@ while (result.interruptions?.length) {                      // a call a person m
 }
 ```
 
-- **Model:** `authfi.openai()` gives the settings for `new OpenAI(...)`: calls go to `<issuer>/llm/v1` with the agent's token.
-- **Tools** from `<issuer>/mcp` as function tools, under the gateway's names.
+- **Model:** `authfi.openai()` gives the settings for `new OpenAI(...)`: calls go to `<issuer>/gateway/llm/v1` with the agent's token.
+- **Tools** from `<issuer>/gateway/mcp` as function tools, under the gateway's names.
 - **Approval** is the SDK's own `needsApproval` interruption, resolved only on AuthFI's decision.

@@ -131,7 +131,7 @@ describe('agentFromEnv', () => {
       AUTHFI_AGENT_ID: 'agt_1',
       AUTHFI_AGENT_KID: 'k',
       AUTHFI_AGENT_PRIVATE_KEY: pem,
-      AUTHFI_AGENT_RESOURCE: `${ISSUER}/mcp`,
+      AUTHFI_AGENT_RESOURCE: `${ISSUER}/gateway/mcp`,
     };
     await agentFromEnv(af, env);
     await agentFromEnv(af, env);

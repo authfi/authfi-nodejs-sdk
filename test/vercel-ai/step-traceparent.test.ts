@@ -37,7 +37,7 @@ async function setup() {
     pollIntervalMs: 100,
     logger,
   });
-  as.t.fake.on('POST', `${as.issuer}/otlp/v1/traces`, () => new Response(new Uint8Array(), { status: 200 }));
+  as.t.fake.on('POST', `${as.issuer}/gateway/otlp/v1/traces`, () => new Response(new Uint8Array(), { status: 200 }));
   const exported: ReadableSpan[] = [];
   // eslint-disable-next-line @typescript-eslint/unbound-method -- called with its receiver below
   const real = AuthFISpanExporter.prototype.export;
@@ -161,7 +161,7 @@ describe('the traceparent of a gateway call is the step that made it', () => {
     const t = await setup();
     await run(t, { [STRUCTURE]: t.tools[STRUCTURE]! }, false);
     await t.finish();
-    const posts = t.as.t.fake.to(`${t.as.issuer}/otlp/v1/traces`);
+    const posts = t.as.t.fake.to(`${t.as.issuer}/gateway/otlp/v1/traces`);
     expect(posts.length).toBeGreaterThan(0);
     for (const p of posts) expect(p.headers.get('traceparent')).toMatch(FRESH);
   });
