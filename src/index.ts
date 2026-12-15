@@ -60,6 +60,7 @@ export {
   type TrustedIssuer,
   type Verifier,
   type VerifierOptions,
+  type Algorithm,
 } from './verify/verifier.js';
 export {
   applyRequirements,

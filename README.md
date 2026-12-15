@@ -141,8 +141,9 @@ app.use(authfiErrorHandler());
   it in the body too; use it for an internal API only, because it tells a caller which check failed.
 - `resourceMetadata` adds your RFC 9728 metadata URL to the 401 challenge.
 
-The verifier checks `typ at+jwt` (so an ID token is refused), the algorithm against the issuer's key
-(`RS256`, `ES256`, `EdDSA`; never `none` or `HS*`), `iss`, `aud`, `exp`, `nbf`, `iat`, `sub`,
+The verifier checks `typ at+jwt` (so an ID token is refused), the algorithm against the algorithms your
+API names and the issuer's key (`RS256`, `ES256`, `EdDSA`, `ML-DSA-44`, `ML-DSA-44-Ed25519`; never `none` or
+`HS*`; see [Post-quantum signatures](#post-quantum-signatures)), `iss`, `aud`, `exp`, `nbf`, `iat`, `sub`,
 `tenant_id`, a sender-constrained token presented as Bearer, and a chain of actors. Every verified
 token has one shape:
 
@@ -177,6 +178,31 @@ const { allowed, approvalRequired } = await af.check(m2m, {
   subject: 'user:usr_1', relation: 'orders:refund', object: 'order:4411',
 });
 ```
+
+## Post-quantum signatures
+
+An application can sign its tokens with pure ML-DSA-44 (FIPS 204) or the composite ML-DSA-44 + Ed25519 instead of
+ES256. Name the algorithms of your API and the verifier checks them:
+
+```ts
+const verifier = af.verifier({
+  audience: 'my-api-client-id',
+  algorithms: ['ML-DSA-44-Ed25519'], // add 'ES256' while tokens still arrive in both
+});
+```
+
+- The algorithm comes from your setting, never from the token. The default is `RS256`, `ES256` and `EdDSA`. Naming
+  a post-quantum algorithm pins the verifier to the ones named: an RS256 or ES256 token is refused
+  (`token_signature_invalid`) unless you name it too.
+- Keys come from the issuer's PQ key set, the `authfi_pq_jwks_uri` of its discovery document
+  (`<issuer>/.well-known/jwks-pq.json`), by `kid`. It is cached like the main key set. A PQ key is never read from
+  the main set, and a PQ token never falls back to a classical key. A PQ key set that cannot be read refuses the
+  token.
+- A composite signature is the ML-DSA-44 signature then the Ed25519 signature, and **both** must verify. There is
+  no way to check one half.
+- ML-DSA is verified with [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum) 0.7.1
+  (pinned exactly); Ed25519 and SHA-512 use WebCrypto, so it runs where the SDK runs: Node 22, edge runtimes and
+  browsers.
 
 ## Agent tokens and revocation
 

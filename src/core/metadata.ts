@@ -74,7 +74,7 @@ export function checkMetadata(doc: unknown, issuer: string, url: string): Server
     }
   }
   for (const [k, v] of Object.entries(record)) {
-    if (k === 'jwks_uri' || k.endsWith('_endpoint')) checkAddress(k, v, url);
+    if (k === 'jwks_uri' || k === 'authfi_pq_jwks_uri' || k.endsWith('_endpoint')) checkAddress(k, v, url);
     if (k.endsWith('_supported') && typeof v !== 'boolean' && !stringList(v)) {
       throw new DiscoveryError('discovery_failed', `${url} has a ${k} that is not a list of strings`);
     }
