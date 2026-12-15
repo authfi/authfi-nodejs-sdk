@@ -1,4 +1,6 @@
 import { compactVerify } from 'jose';
+import type { UsableKey } from '../core/jwks.js';
+import { isPqAlgorithm, verifyPq } from '../core/pq.js';
 import { fromBase64url, fromBase64urlStrict, fromUtf8, utf8 } from '../core/bytes.js';
 import { ConfigurationError, InvalidToken, isAuthFIError, TokenRevoked } from '../core/errors.js';
 import type { Logger } from '../core/logger.js';
@@ -32,6 +34,14 @@ export interface VerifierOptions {
    * {@link MultiIssuerVerifier}).
    */
   readonly expectedTenantId?: string | undefined;
+  /**
+   * The signature algorithms of this API's tokens, from `RS256`, `ES256`, `EdDSA`, `ML-DSA-44` and
+   * `ML-DSA-44-Ed25519`. The algorithm comes from here, never from the token: a token signed with
+   * another one is refused before any key is fetched. Default: `RS256`, `ES256` and `EdDSA`. Naming a
+   * post-quantum algorithm pins the verifier to the ones named, so a classical token passes only if
+   * its algorithm is named too.
+   */
+  readonly algorithms?: readonly Algorithm[] | undefined;
   /** Clock leeway for `exp`, `nbf` and `iat`, 0 to 300 000 ms. Defaults to the project's. */
   readonly leewayMs?: number | undefined;
   /**
@@ -105,7 +115,10 @@ export interface Verifier {
 /** The scheme a credential arrived under. */
 export type Scheme = 'Bearer' | 'DPoP';
 
-const ALLOWED_ALGS = new Set(['RS256', 'ES256', 'EdDSA']);
+/** A signature algorithm a verifier can be pinned to. */
+export type Algorithm = 'RS256' | 'ES256' | 'EdDSA' | 'ML-DSA-44' | 'ML-DSA-44-Ed25519';
+const KNOWN_ALGS: readonly string[] = ['RS256', 'ES256', 'EdDSA', 'ML-DSA-44', 'ML-DSA-44-Ed25519'];
+const DEFAULT_ALGS: readonly Algorithm[] = ['RS256', 'ES256', 'EdDSA'];
 const MAX_NUMERIC_DATE = 253_402_300_799; // 9999-12-31T23:59:59Z
 const REPLAY_DEFAULT_MAX = 100_000;
 const PIN_FORMAT = /^[0-9a-f]{64}$/;
@@ -224,6 +237,7 @@ export class TokenVerifier implements Verifier {
   readonly expectedTenantId: string | undefined;
   readonly #core: Core;
   readonly #leewaySeconds: number;
+  readonly #algorithms: ReadonlySet<string>;
   readonly #agentTokens: 'enforce' | 'watch' | 'off';
   readonly #publicOrigin: string | undefined;
   readonly #trustForwarded: boolean;
@@ -255,6 +269,10 @@ export class TokenVerifier implements Verifier {
     if (!Number.isFinite(leewayMs) || leewayMs < 0 || leewayMs > 300_000)
       throw new ConfigurationError('leewayMs must be from 0 to 300000');
     this.#leewaySeconds = leewayMs / 1000;
+    const algs: readonly string[] = options.algorithms ?? DEFAULT_ALGS;
+    if (!Array.isArray(algs) || algs.length === 0 || !algs.every((a: string) => KNOWN_ALGS.includes(a)))
+      throw new ConfigurationError(`algorithms is a non-empty list of ${KNOWN_ALGS.join(', ')}`);
+    this.#algorithms = new Set(algs);
     const mode: string = options.agentTokens ?? 'enforce';
     if (mode !== 'enforce' && mode !== 'watch' && mode !== 'off')
       throw new ConfigurationError('agentTokens is enforce, watch or off');
@@ -334,7 +352,7 @@ export class TokenVerifier implements Verifier {
     const { header, payload } = decodeUnverified(raw);
 
     const alg = header.alg;
-    if (typeof alg !== 'string' || !ALLOWED_ALGS.has(alg)) {
+    if (typeof alg !== 'string' || !this.#algorithms.has(alg)) {
       throw new InvalidToken('token_signature_invalid', `the algorithm ${JSON.stringify(alg)} is refused`);
     }
     if (!isAccessTokenType(header.typ)) {
@@ -352,11 +370,28 @@ export class TokenVerifier implements Verifier {
       throw new InvalidToken('token_key_unknown', 'the token names no key');
 
     await this.#checkLearnedApiOrigin(signal);
-    const { key, published } = await this.#core.keys.key(header.kid, alg, signal);
-    try {
-      await compactVerify(raw, key, { algorithms: [alg] });
-    } catch {
-      throw new InvalidToken('token_signature_invalid', 'the signature does not verify');
+    let published: UsableKey | undefined;
+    if (isPqAlgorithm(alg)) {
+      // A PQ algorithm is looked up in the PQ key set only, so it can never fall back to a classical key.
+      const pqKey = await this.#core.pqKeys.lookup(header.kid, signal);
+      if (pqKey === undefined)
+        throw new InvalidToken('token_key_unknown', `the issuer publishes no usable PQ key ${header.kid}`);
+      if (pqKey.alg !== alg)
+        throw new InvalidToken(
+          'token_key_unknown',
+          `the token's alg ${alg} is not ${pqKey.alg}, the algorithm of key ${header.kid}`,
+        );
+      const [h, p, s] = raw.split('.') as [string, string, string];
+      if (!(await verifyPq(alg, pqKey, utf8(`${h}.${p}`), fromBase64url(s))))
+        throw new InvalidToken('token_signature_invalid', 'the signature does not verify');
+    } else {
+      const found = await this.#core.keys.key(header.kid, alg, signal);
+      published = found.published;
+      try {
+        await compactVerify(raw, found.key, { algorithms: [alg] });
+      } catch {
+        throw new InvalidToken('token_signature_invalid', 'the signature does not verify');
+      }
     }
 
     // The claims are read only after the signature: before it they are anyone's bytes.
@@ -453,7 +488,14 @@ export class TokenVerifier implements Verifier {
           'a sender-constrained token was presented as Bearer',
         );
       const proof = await validateProof(request, raw, jkt, this.#proofConfig(), this.#core.clock.now());
-      if (checkAgent) await this.#chain.prove(published, header['x5t#S256']);
+      if (checkAgent) {
+        if (published === undefined)
+          throw new InvalidToken(
+            'chain_not_proven',
+            'a post-quantum signing key carries no certificate chain',
+          );
+        await this.#chain.prove(published, header['x5t#S256']);
+      }
       // Single use: recorded only after every other check has passed.
       let outcome: boolean | 'full' = false;
       let unavailable = false;

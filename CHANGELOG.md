@@ -3,6 +3,15 @@
 All notable changes to this package. It follows [Semantic Versioning](https://semver.org): before
 1.0 a minor version may break, but only with an entry here and one minor version of deprecation.
 
+## Unreleased
+
+### Added
+
+- **Verification of ML-DSA-44 and composite ML-DSA-44-Ed25519 tokens**, with `algorithms` on `af.verifier()` naming
+  the algorithms of the API (default `RS256`, `ES256`, `EdDSA`). The token never chooses: a classical token cannot
+  downgrade an API pinned to a PQ algorithm. PQ keys are read from the issuer's PQ key set (`authfi_pq_jwks_uri`) only.
+  Uses `@noble/post-quantum` 0.7.1, pinned. Tested with the vectors shared by every AuthFI SDK (`testdata/pq`).
+
 ## 0.2.0
 
 The first public release, on npm as `@authfi/sdk`: `npm install @authfi/sdk`. See [MIGRATION.md](MIGRATION.md) if you ran an earlier build from GitHub.

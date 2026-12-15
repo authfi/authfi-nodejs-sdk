@@ -2,6 +2,7 @@ import { CachedDocument } from './cache.js';
 import { systemClock, type Clock } from './clock.js';
 import { DPoPSigner } from './dpop.js';
 import { ConfigurationError } from './errors.js';
+import { PqKeySet } from './pq-jwks.js';
 import { KeySet } from './jwks.js';
 import { consoleLogger, redactingLogger, warnOnce, type LogFields, type Logger } from './logger.js';
 import { loadMetadata, type ServerMetadata } from './metadata.js';
@@ -61,6 +62,8 @@ export interface Core {
   /** The `@opentelemetry/api` the project was given, if any. */
   readonly otel: OpenTelemetryApi | undefined;
   readonly keys: KeySet;
+  /** The PQ key set (ML-DSA-44 and composite keys), from the metadata's `authfi_pq_jwks_uri`. */
+  readonly pqKeys: PqKeySet;
   metadata(options?: {
     refresh?: boolean | undefined;
     signal?: AbortSignal | undefined;
@@ -155,6 +158,15 @@ export class AuthFI {
       fetch: fetchFn,
       otel: options.otel,
       keys: new KeySet(transport, async () => (await metadata()).jwks_uri, clock, logger),
+      pqKeys: new PqKeySet(
+        transport,
+        async () => {
+          const uri = (await metadata()).authfi_pq_jwks_uri;
+          return typeof uri === 'string' ? uri : undefined;
+        },
+        clock,
+        logger,
+      ),
       metadata,
       apiOrigin,
       ownOrigins: async (signal) => [...new Set([new URL(issuer).origin, await apiOrigin(signal)])],
