@@ -1,12 +1,19 @@
-import { APIError, ConfigurationError, GatewayTokenRefused, TransportError } from '../core/errors.js';
+import {
+  APIError,
+  ConfigurationError,
+  GatewayTokenRefused,
+  NotSupportedError,
+  TransportError,
+} from '../core/errors.js';
 import { isValidRequestId, isValidRunId, newRunId, requestId as newRequestId } from '../core/ids.js';
 import { apiErrorOf, dataOf } from '../core/oauth.js';
 import type { DPoPSigner } from '../core/dpop.js';
 import type { Core } from '../core/project.js';
 import { Secret } from '../core/secret.js';
-import { learnNonce, requireAllowedOrigin, type TokenSource } from '../core/token-source.js';
+import { canMintFresh, learnNonce, requireAllowedOrigin, type TokenSource } from '../core/token-source.js';
 import { contextOf, jsonOf, type OpenTelemetryApi } from '../core/transport.js';
 import { SDK_VERSION } from '../core/version.js';
+import { VoiceSession, modelQuery } from './voice-session.js';
 import { recordDecision, type DecisionNames } from './decision-span.js';
 
 /**
@@ -362,6 +369,42 @@ export class Gateway {
     requireAllowedOrigin(url, await this.#origins());
     const source = this.#sourceFor(url);
     return source.headers('GET', url);
+  }
+
+  /**
+   * Opens one voice session's own token: minted now for the LLM door, bound to the agent's key, never read from or put in
+   * the token cache, never shared with another session. Open the socket at `session.url` with `await session.headers()`.
+   * The token ends the session at its expiry; a session never reuses another's token, and a reconnect is a new session
+   * (`session.renew()`). Only the agent's own credential can mint one.
+   *
+   * @throws ConfigurationError when `model` is not a name the door accepts (1 to 200 printable bytes).
+   * @throws NotSupportedError when the LLM credential cannot mint its own token.
+   */
+  async voiceSession(options: { model: string; signal?: AbortSignal | undefined }): Promise<VoiceSession> {
+    const query = modelQuery(options.model);
+    if (query === '') {
+      throw new ConfigurationError('a voice session needs a model name of 1 to 200 printable bytes');
+    }
+    const door = this.#realtimeHttpUrl();
+    requireAllowedOrigin(door, await this.#origins());
+    const source = this.#sourceFor(door);
+    if (!canMintFresh(source)) {
+      throw new NotSupportedError(
+        'voice_session',
+        'A voice session needs a credential that can mint its own token.',
+      );
+    }
+    const fresh = await source.mintFresh({ signal: options.signal });
+    const model = options.model.trim();
+    return new VoiceSession({
+      url: this.realtimeUrl + query,
+      door,
+      model,
+      fresh,
+      clock: this.#core.clock,
+      logger: this.#core.logger,
+      renew: () => this.voiceSession({ model, signal: options.signal }),
+    });
   }
 
   #realtimeHttpUrl(): string {

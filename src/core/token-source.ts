@@ -41,6 +41,25 @@ export interface TokenSource {
   readonly fetch: typeof fetch;
 }
 
+/** A token minted for one use and held by no cache: what a voice session signs its one upgrade with. */
+export interface FreshToken {
+  readonly token: Secret;
+  /** When the token expires, in the clock's milliseconds. */
+  readonly expiresAt: number;
+  /** The key the token is bound to, or undefined for a Bearer token. */
+  readonly dpop: DPoPSigner | undefined;
+}
+
+/** A {@link TokenSource} that can mint a token for one caller, bypassing the cache every other caller shares. */
+export interface FreshTokenSource extends TokenSource {
+  mintFresh(options?: { readonly signal?: AbortSignal | undefined }): Promise<FreshToken>;
+}
+
+/** Whether `source` can mint a token for one caller (an agent's own credential can; a token held for a person cannot). */
+export function canMintFresh(source: TokenSource): source is FreshTokenSource {
+  return typeof (source as Partial<FreshTokenSource>).mintFresh === 'function';
+}
+
 /** Checks each `sendTo` value is an exact `https` (or loopback `http`) origin, and returns their normal forms. */
 export function checkSendTo(values: readonly string[]): readonly string[] {
   return Object.freeze([...new Set(values.map((v) => checkOrigin(v, 'sendTo')))]);

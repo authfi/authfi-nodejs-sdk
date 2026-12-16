@@ -40,6 +40,7 @@ export {
   TemporarilyUnavailable,
   TokenRevoked,
   TransportError,
+  VoiceSessionError,
   WaitTimeout,
   type AuthFIErrorKinds,
   type ErrorCode,
@@ -104,6 +105,7 @@ export {
   type ToolOutcome,
   type ToolResult,
 } from './gateway/gateway.js';
+export { VoiceSession, type UpgradeAnswer } from './gateway/voice-session.js';
 export {
   WebApp,
   type SignedIn,

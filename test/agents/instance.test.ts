@@ -636,3 +636,25 @@ describe('only the observe refusals are read as one', () => {
     }
   });
 });
+
+describe('a voice session on an attested instance', () => {
+  it('mints its own token per session, bound to the instance key, never the cached one', async () => {
+    const { env, options, p } = await setup();
+    const agent = await connect(env, options);
+    await agent.token();
+    const cached = await agent.forResource(`${p.issuer}/gateway/llm`).token();
+    const gateway = agent.gateway();
+    const tokens: string[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      const session = await gateway.voiceSession({ model: 'openai/gpt-realtime-2.1' });
+      expect(session.bound).toBe(true);
+      const headers = await session.headers();
+      const token = headers.authorization!.split(' ')[1]!;
+      expect(headers.authorization).toMatch(/^DPoP /);
+      expect(decodeJwt(token).cnf).toEqual({ jkt: agent.dpop!.thumbprint });
+      tokens.push(token);
+      session.close();
+    }
+    expect(new Set([...tokens, cached]).size).toBe(3);
+  });
+});
