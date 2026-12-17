@@ -4,7 +4,7 @@ import type { Clock } from '../core/clock.js';
 import type { Logger } from '../core/logger.js';
 import { credentialHeaders, type FreshToken } from '../core/token-source.js';
 
-/** The longest model name the Realtime door reads, in bytes (`maxModelParam` in authfi-regional-mcp). */
+/** The longest model name the Realtime door reads, in bytes (the gateway's own limit). */
 export const MAX_MODEL_BYTES = 200;
 /** A token with fewer milliseconds than this left is not used to open a session: the door ends it at expiry. */
 export const MIN_REMAINING_MS = 30_000;
