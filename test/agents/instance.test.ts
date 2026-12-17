@@ -640,7 +640,7 @@ describe('only the observe refusals are read as one', () => {
 describe('a voice session on an attested instance', () => {
   it('mints its own token per session, bound to the instance key, never the cached one', async () => {
     const { env, options, p } = await setup();
-    const agent = await connect(env, options);
+    const agent = (await connect(env, options)) as InstanceAuth;
     await agent.token();
     const cached = await agent.forResource(`${p.issuer}/gateway/llm`).token();
     const gateway = agent.gateway();

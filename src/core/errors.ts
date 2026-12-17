@@ -215,16 +215,10 @@ export class WaitTimeout extends AuthFIError {
 
 /**
  * A voice session's token cannot be used for this: the session is closed, its one upgrade is already signed, or the token is
- * about to run out. Open a new session; a token is never revived.
+ * about to run out (`voice_session_closed`, `voice_session_spent`, `voice_session_expired`). Open a new session; a token is never revived.
  */
 export class VoiceSessionError extends AuthFIError {
   override readonly name: string = 'VoiceSessionError';
-  constructor(
-    code: 'voice_session_closed' | 'voice_session_spent' | 'voice_session_expired',
-    message: string,
-  ) {
-    super(code, message);
-  }
 }
 
 /** The platform could not decide now (503, for example Actions failing closed). Safe to try later. */
