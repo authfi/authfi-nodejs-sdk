@@ -65,6 +65,9 @@ export type SdkErrorCode =
   | 'id_token_subject_changed'
   | 'userinfo_subject_mismatch'
   | 'wait_timeout'
+  | 'voice_session_closed'
+  | 'voice_session_spent'
+  | 'voice_session_expired'
   | 'webhook_signature_missing'
   | 'webhook_signature_malformed'
   | 'webhook_signature_invalid'
@@ -208,6 +211,14 @@ export class WaitTimeout extends AuthFIError {
     super('wait_timeout', message);
     this.pendingId = pendingId;
   }
+}
+
+/**
+ * A voice session's token cannot be used for this: the session is closed, its one upgrade is already signed, or the token is
+ * about to run out (`voice_session_closed`, `voice_session_spent`, `voice_session_expired`). Open a new session; a token is never revived.
+ */
+export class VoiceSessionError extends AuthFIError {
+  override readonly name: string = 'VoiceSessionError';
 }
 
 /** The platform could not decide now (503, for example Actions failing closed). Safe to try later. */
@@ -413,6 +424,7 @@ export interface AuthFIErrorKinds {
   ConsentExpired: ConsentExpired;
   TemporarilyUnavailable: TemporarilyUnavailable;
   WaitTimeout: WaitTimeout;
+  VoiceSessionError: VoiceSessionError;
   APIError: APIError;
   InvalidToken: InvalidToken;
   DPoPNonceRequired: DPoPNonceRequired;

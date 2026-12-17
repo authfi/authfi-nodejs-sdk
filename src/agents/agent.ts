@@ -25,7 +25,13 @@ import {
 import type { ServerMetadata } from '../core/metadata.js';
 import { coreOf, type AuthFI, type Core } from '../core/project.js';
 import { isSecret, Secret } from '../core/secret.js';
-import { BaseTokenSource, checkSendTo, type TokenOptions, type TokenSource } from '../core/token-source.js';
+import {
+  BaseTokenSource,
+  checkSendTo,
+  type FreshToken,
+  type TokenOptions,
+  type TokenSource,
+} from '../core/token-source.js';
 import { contextOf, jsonOf, type HttpResponse } from '../core/transport.js';
 import { isAtOrUnder, originOf } from '../core/urls.js';
 import { decodeUnverified } from '../verify/verifier.js';
@@ -471,6 +477,11 @@ export class AgentAuth extends BaseTokenSource {
       }
       token(opts: TokenOptions = {}): Promise<string> {
         return agent.token({ ...opts, resource });
+      }
+      async mintFresh(opts: { readonly signal?: AbortSignal | undefined } = {}): Promise<FreshToken> {
+        await this.ready(opts.signal);
+        const { response, bound } = await agent.#mint(resource);
+        return { token: response.accessToken, expiresAt: response.expiresAt, dpop: bound };
       }
       override toString(): string {
         return `AgentAuth(${agent.agentId} for ${resource})`;
