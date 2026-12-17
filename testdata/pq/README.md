@@ -1,7 +1,7 @@
 # Shared ML-DSA-44 and composite test vectors
 
 Every SDK copies these files into its own tests and must agree byte for byte with kernel `pqsig`
-(authfi-regional-kernel, `pqsig`, circl v1.6.5 behind it). Tokens were signed with kernel `pqsig` from main
+(the platform's kernel, `pqsig`, circl v1.6.5 behind it). Tokens were signed with kernel `pqsig` from main
 (45e5bba) by a throwaway generator that is not committed.
 
 ## Files

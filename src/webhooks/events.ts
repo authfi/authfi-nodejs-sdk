@@ -1,7 +1,7 @@
 /**
  * The event names a webhook subscription can receive, as the platform delivers them in
  * `X-AuthFI-Event` and in the signed body's `event`. Source: the public event vocabulary of the
- * webhook dispatcher (`webhookdispatch` in `authfi-regional-comms`); an event outside it is never
+ * platform's webhook dispatcher; an event outside it is never
  * delivered.
  */
 export const WEBHOOK_EVENTS = [

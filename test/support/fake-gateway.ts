@@ -1,4 +1,4 @@
-// A fake MCP gateway and AI gateway model route, answering as authfi-regional-mcp does on main
+// A fake MCP gateway and AI gateway model route, answering as the gateway does on main
 // (3617565): tool names <server>__<tool> with the grant object in _meta; a refusal is a result with
 // isError and _meta io.authfi/refusal; a hold is the dispatch.go prose; the token itself refused is
 // HTTP 401. A held call opens an approval; a retry with _authfi_approval_id answers the hold again

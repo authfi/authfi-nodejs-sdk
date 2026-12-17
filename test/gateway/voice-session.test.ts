@@ -21,7 +21,7 @@ const CONTRACT = JSON.parse(
 };
 const MODEL = 'openai/gpt-realtime-2.1';
 
-/** The Realtime door's checks, read from the recorded contract of authfi-regional-mcp. */
+/** The Realtime door's checks, read from the recorded contract of the gateway. */
 class Door {
   readonly seen = new Set<string>();
   constructor(readonly issuer: string) {}
