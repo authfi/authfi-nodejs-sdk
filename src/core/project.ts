@@ -64,6 +64,8 @@ export interface Core {
   readonly keys: KeySet;
   /** The PQ key set (ML-DSA-44 and composite keys), from the metadata's `authfi_pq_jwks_uri`. */
   readonly pqKeys: PqKeySet;
+  /** The same PQ key set read with ML-DSA-87 keys too, for a verifier that opted in. Made once, on first use. */
+  pqKeysWithMlDsa87(): PqKeySet;
   metadata(options?: {
     refresh?: boolean | undefined;
     signal?: AbortSignal | undefined;
@@ -149,6 +151,18 @@ export class AuthFI {
       return this.apiOrigin;
     };
     let signer: Promise<DPoPSigner> | undefined;
+    let pqKeys87: PqKeySet | undefined;
+    const newPqKeys = (acceptMlDsa87: boolean): PqKeySet =>
+      new PqKeySet(
+        transport,
+        async () => {
+          const uri = (await metadata()).authfi_pq_jwks_uri;
+          return typeof uri === 'string' ? uri : undefined;
+        },
+        clock,
+        logger,
+        acceptMlDsa87,
+      );
     cores.set(this, {
       issuer,
       transport,
@@ -158,15 +172,8 @@ export class AuthFI {
       fetch: fetchFn,
       otel: options.otel,
       keys: new KeySet(transport, async () => (await metadata()).jwks_uri, clock, logger),
-      pqKeys: new PqKeySet(
-        transport,
-        async () => {
-          const uri = (await metadata()).authfi_pq_jwks_uri;
-          return typeof uri === 'string' ? uri : undefined;
-        },
-        clock,
-        logger,
-      ),
+      pqKeys: newPqKeys(false),
+      pqKeysWithMlDsa87: () => (pqKeys87 ??= newPqKeys(true)),
       metadata,
       apiOrigin,
       ownOrigins: async (signal) => [...new Set([new URL(issuer).origin, await apiOrigin(signal)])],
