@@ -10,7 +10,7 @@ const MAX_KEYS = 100;
 
 /**
  * The issuer's PQ key set, read from the `authfi_pq_jwks_uri` of its metadata: AKP keys only (ML-DSA-44
- * and the composite), never mixed with the classical set. Cached like the classical set, with one
+ * and the composite; ML-DSA-87 only when `acceptMlDsa87`), never mixed with the classical set. Cached like the classical set, with one
  * refetch at most every 30 seconds for an unknown kid. A set that cannot be read is a refusal.
  */
 export class PqKeySet {
@@ -23,6 +23,7 @@ export class PqKeySet {
     pqJwksUri: () => Promise<string | undefined>,
     clock: Clock,
     logger: Logger,
+    acceptMlDsa87 = false,
   ) {
     this.#clock = clock;
     this.#doc = new CachedDocument(
@@ -30,7 +31,7 @@ export class PqKeySet {
         const uri = await pqJwksUri();
         if (uri === undefined)
           throw new InvalidToken('token_key_unknown', 'the issuer publishes no post-quantum key set');
-        return loadPqKeys(transport, uri, logger);
+        return loadPqKeys(transport, uri, logger, acceptMlDsa87);
       },
       clock,
       { staleGraceMs: STALE_KEYS_MS, failureBackoffMs: FAILED_FETCH_BACKOFF_MS },
@@ -54,6 +55,7 @@ async function loadPqKeys(
   transport: Transport,
   url: string,
   logger: Logger,
+  acceptMlDsa87: boolean,
 ): Promise<Loaded<ReadonlyMap<string, PqKey>>> {
   const res = await transport.send({ method: 'GET', url, retry: 'safe', maxBytes: MAX_DOCUMENT_BYTES });
   if (res.status !== 200) {
@@ -73,7 +75,7 @@ async function loadPqKeys(
   }
   const keys = new Map<string, PqKey>();
   for (const raw of (doc.keys as unknown[]).slice(0, MAX_KEYS)) {
-    const key = parsePqJwk(raw);
+    const key = parsePqJwk(raw, acceptMlDsa87);
     if (key === undefined) {
       logger.warn('ignored a published PQ key', { jwks_uri: url });
       continue;

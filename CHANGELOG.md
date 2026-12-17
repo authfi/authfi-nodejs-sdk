@@ -11,6 +11,8 @@ All notable changes to this package. It follows [Semantic Versioning](https://se
   the session is made, never taken from or put in the token cache, signs the one upgrade, and is dropped at close;
   `renew()` opens a new session after the door ends one at the token's expiry. `VoiceSessionError` carries
   `voice_session_closed`, `voice_session_spent` and `voice_session_expired`.
+- **Opt-in verification of ML-DSA-87 tokens**: `acceptMlDsa87AgentTokens: true` on `af.verifier()` accepts a token signed with the
+  project's ML-DSA-87 key (AKP key from the PQ key set, pure signature, empty context). Off by default; then nothing changes.
 - **Verification of ML-DSA-44 and composite ML-DSA-44-Ed25519 tokens**, with `algorithms` on `af.verifier()` naming
   the algorithms of the API (default `RS256`, `ES256`, `EdDSA`). The token never chooses: a classical token cannot
   downgrade an API pinned to a PQ algorithm. PQ keys are read from the issuer's PQ key set (`authfi_pq_jwks_uri`) only.

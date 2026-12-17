@@ -1,6 +1,7 @@
 import { compactVerify } from 'jose';
 import type { UsableKey } from '../core/jwks.js';
 import { isPqAlgorithm, verifyPq } from '../core/pq.js';
+import type { PqKeySet } from '../core/pq-jwks.js';
 import { fromBase64url, fromBase64urlStrict, fromUtf8, utf8 } from '../core/bytes.js';
 import { ConfigurationError, InvalidToken, isAuthFIError, TokenRevoked } from '../core/errors.js';
 import type { Logger } from '../core/logger.js';
@@ -42,6 +43,14 @@ export interface VerifierOptions {
    * its algorithm is named too.
    */
   readonly algorithms?: readonly Algorithm[] | undefined;
+  /**
+   * Also accept a token signed with ML-DSA-87 (FIPS 204), such as the access token AuthFI mints for an
+   * agent when the project's ML-DSA-87 key signs it. Default: false, and then `ML-DSA-87` is on no
+   * allow-list and its keys are not read from the issuer's PQ key set. When true, `ML-DSA-87` is added to
+   * the algorithms above; its key is read from the PQ key set by `kid`, and the token's `alg` must be the
+   * algorithm of that key.
+   */
+  readonly acceptMlDsa87AgentTokens?: boolean | undefined;
   /** Clock leeway for `exp`, `nbf` and `iat`, 0 to 300 000 ms. Defaults to the project's. */
   readonly leewayMs?: number | undefined;
   /**
@@ -238,6 +247,7 @@ export class TokenVerifier implements Verifier {
   readonly #core: Core;
   readonly #leewaySeconds: number;
   readonly #algorithms: ReadonlySet<string>;
+  readonly #pqKeys: PqKeySet;
   readonly #agentTokens: 'enforce' | 'watch' | 'off';
   readonly #publicOrigin: string | undefined;
   readonly #trustForwarded: boolean;
@@ -272,7 +282,9 @@ export class TokenVerifier implements Verifier {
     const algs: readonly string[] = options.algorithms ?? DEFAULT_ALGS;
     if (!Array.isArray(algs) || algs.length === 0 || !algs.every((a: string) => KNOWN_ALGS.includes(a)))
       throw new ConfigurationError(`algorithms is a non-empty list of ${KNOWN_ALGS.join(', ')}`);
-    this.#algorithms = new Set(algs);
+    const accept87 = options.acceptMlDsa87AgentTokens === true;
+    this.#algorithms = new Set(accept87 ? [...(algs as readonly string[]), 'ML-DSA-87'] : algs);
+    this.#pqKeys = accept87 ? this.#core.pqKeysWithMlDsa87() : this.#core.pqKeys;
     const mode: string = options.agentTokens ?? 'enforce';
     if (mode !== 'enforce' && mode !== 'watch' && mode !== 'off')
       throw new ConfigurationError('agentTokens is enforce, watch or off');
@@ -373,7 +385,7 @@ export class TokenVerifier implements Verifier {
     let published: UsableKey | undefined;
     if (isPqAlgorithm(alg)) {
       // A PQ algorithm is looked up in the PQ key set only, so it can never fall back to a classical key.
-      const pqKey = await this.#core.pqKeys.lookup(header.kid, signal);
+      const pqKey = await this.#pqKeys.lookup(header.kid, signal);
       if (pqKey === undefined)
         throw new InvalidToken('token_key_unknown', `the issuer publishes no usable PQ key ${header.kid}`);
       if (pqKey.alg !== alg)

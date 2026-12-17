@@ -200,6 +200,12 @@ const verifier = af.verifier({
   token.
 - A composite signature is the ML-DSA-44 signature then the Ed25519 signature, and **both** must verify. There is
   no way to check one half.
+- ML-DSA-87 is opt-in. Set `acceptMlDsa87AgentTokens: true` to also accept a token AuthFI signed with the
+  project's ML-DSA-87 key (for example an agent's access token). It is off by default: then `ML-DSA-87` is on no
+  allow-list and no ML-DSA-87 key is read from the PQ key set. When on, the key (an AKP key, `alg` `ML-DSA-87`, 2,592
+  bytes) is found by `kid` in the PQ key set, the token's `alg` must equal that key's algorithm, and the signature
+  (4,627 bytes) is pure ML-DSA-87 over the JWS signing input with an empty context. An ML-DSA-87 key never verifies
+  an ML-DSA-44 or composite token, nor the reverse.
 - ML-DSA is verified with [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum) 0.7.1
   (pinned exactly); Ed25519 and SHA-512 use WebCrypto, so it runs where the SDK runs: Node 22, edge runtimes and
   browsers.
