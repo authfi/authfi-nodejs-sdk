@@ -159,7 +159,8 @@ export function jsonOf(res: HttpResponse): unknown {
   }
 }
 
-function retryAfterMs(headers: Headers, now: number): number | undefined {
+/** The `Retry-After` of an answer in milliseconds (delta-seconds or an HTTP date), or `undefined`. */
+export function retryAfterMs(headers: Headers, now: number): number | undefined {
   const value = headers.get('retry-after');
   if (value === null) return undefined;
   if (/^\d+$/.test(value.trim())) return Number(value.trim()) * 1000;

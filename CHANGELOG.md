@@ -7,6 +7,12 @@ All notable changes to this package. It follows [Semantic Versioning](https://se
 
 ### Added
 
+- **A refused attestation is held, not asked again on every call**: after `config_not_approved` (or an observe-only
+  refusal) an `InstanceAuth` raises the same error at once, with no request, until a wait ends: 5 s, doubling with
+  jitter, to 300 s. A 5xx, a network failure or another refusal waits up to 30 s; a 429 waits its `Retry-After`
+  (at most 300 s). A success clears the wait, and callers that arrive together share one attempt. The held error is
+  the same class and code as the original and says when the next attempt is allowed. The waits are set with
+  `attestBackoff` (`baseMs`, `maxMs`, `unavailableMaxMs`) on `InstanceAuth`, `connect()` and `instanceFromEnv()`.
 - **`gateway.voiceSession({ model })`**: one fresh, DPoP-bound token per Realtime voice session. It is minted for the LLM door when
   the session is made, never taken from or put in the token cache, signs the one upgrade, and is dropped at close;
   `renew()` opens a new session after the door ends one at the token's expiry. `VoiceSessionError` carries
