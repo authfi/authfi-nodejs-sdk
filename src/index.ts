@@ -89,6 +89,7 @@ export {
 } from './agents/agent.js';
 export { DelegatedToken, type DelegationRoute } from './agents/delegated.js';
 export { Mandate, type MandateDetails, type MandatePending } from './agents/mandate.js';
+export { type AttestBackoff } from './agents/attest-backoff.js';
 export { InstanceAuth, type Configuration, type Evidence, type InstanceOptions } from './agents/instance.js';
 export type { DPoPSigner } from './core/dpop.js';
 export {

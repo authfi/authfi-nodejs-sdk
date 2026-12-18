@@ -11,10 +11,11 @@ import type { ServerMetadata } from '../core/metadata.js';
 import { GRANT, apiErrorOf, requestToken, type TokenResponse } from '../core/oauth.js';
 import { coreOf, type AuthFI, type Core } from '../core/project.js';
 import { Secret } from '../core/secret.js';
-import { contextOf, jsonOf, type HttpResponse } from '../core/transport.js';
+import { contextOf, jsonOf, retryAfterMs, type HttpResponse } from '../core/transport.js';
 import { decodeUnverified } from '../verify/verifier.js';
 import { AgentAuth, type InstanceSignIn } from './agent.js';
 import type { AgentAlgorithm, Signer } from './agent-key.js';
+import { AttestHold, noteRetryAfter, type AttestBackoff } from './attest-backoff.js';
 import { noAssertion } from './no-assertion.js';
 
 /** Where an instance of the agent runs, and how it proves it: the Attester's evidence (RFC 9334). */
@@ -173,6 +174,12 @@ export interface InstanceOptions {
   readonly resource?: string | undefined;
   /** Attest again this long before the attestation expires (default 60 000 ms). */
   readonly refreshSkewMs?: number | undefined;
+  /**
+   * The wait between attestation attempts after a failure. A refusal that needs a person (the configuration
+   * is not approved) is held and raised again without a request until the wait ends: 5 s, doubling, jittered,
+   * to 300 s; a 5xx or network failure waits up to 30 s; a 429 waits its `Retry-After`. A success clears it.
+   */
+  readonly attestBackoff?: AttestBackoff | undefined;
 }
 
 /** The configuration an instance states: its approved one, or none when it asks to be observed; else a refusal to start. */
@@ -208,6 +215,8 @@ class Attestor implements InstanceSignIn {
   readonly #skew: number;
   readonly #config: Configuration;
   #held: Attestation | undefined;
+  readonly #hold: AttestHold;
+  #flight: Promise<Attestation> | undefined;
 
   constructor(af: AuthFI, options: InstanceOptions, config: Configuration) {
     this.#core = coreOf(af);
@@ -215,19 +224,43 @@ class Attestor implements InstanceSignIn {
     this.#options = options;
     this.#skew = options.refreshSkewMs ?? 60_000;
     this.#config = config;
+    this.#hold = new AttestHold(options.attestBackoff);
   }
 
   get instanceId(): string | undefined {
     return this.#held?.instanceId;
   }
 
+  /** The held attestation; else the one attempt in flight, shared by every caller; else a new attempt, unless a refusal is held. */
   async #attest(signer: DPoPSigner, signal?: AbortSignal): Promise<Attestation> {
     const core = this.#core;
-    const now = core.clock.now();
     const held = this.#held;
-    if (held?.thumbprint === signer.thumbprint && held.expiresAt * 1000 - now > this.#skew) {
+    if (held?.thumbprint === signer.thumbprint && held.expiresAt * 1000 - core.clock.now() > this.#skew) {
       return held;
     }
+    if (this.#flight !== undefined) return this.#flight;
+    this.#hold.check(core.clock);
+    const flight = this.#attestOnce(signer, signal)
+      .then(
+        (attestation) => {
+          this.#hold.succeeded();
+          return attestation;
+        },
+        (error: unknown) => {
+          this.#hold.failed(error, core.clock, this.#options.observe === true);
+          throw error;
+        },
+      )
+      .finally(() => {
+        this.#flight = undefined;
+      });
+    this.#flight = flight;
+    return flight;
+  }
+
+  async #attestOnce(signer: DPoPSigner, signal?: AbortSignal): Promise<Attestation> {
+    const core = this.#core;
+    const now = core.clock.now();
     const origin = await core.apiOrigin(signal);
     const challengeUrl = `${origin}${ATTEST_PATH}/challenge`;
     const challenge = await core.transport.send({
@@ -238,7 +271,7 @@ class Attestor implements InstanceSignIn {
       headers: { 'content-type': 'application/json' },
       body: '{}',
     });
-    if (challenge.status !== 200) throw refusalWithFix(challenge, this.#options.observe === true);
+    if (challenge.status !== 200) throw this.#refused(challenge);
     const nonce = (jsonOf(challenge) as { nonce?: unknown } | undefined)?.nonce;
     if (typeof nonce !== 'string' || nonce === '')
       throw new OAuthError(
@@ -281,7 +314,7 @@ class Attestor implements InstanceSignIn {
         ...(imageDigest === undefined ? {} : { image_digest: imageDigest }),
       }),
     });
-    if (res.status !== 200) throw refusalWithFix(res, this.#options.observe === true);
+    if (res.status !== 200) throw this.#refused(res);
     const raw = (jsonOf(res) as { attestation?: unknown } | undefined)?.attestation;
     if (typeof raw !== 'string' || raw === '')
       throw new OAuthError('invalid_response', 'the attest route answered no attestation', contextOf(res));
@@ -294,6 +327,14 @@ class Attestor implements InstanceSignIn {
       instance_id: checked.attestation.instanceId,
     });
     return checked.attestation;
+  }
+
+  /** The platform's refusal, carrying the `Retry-After` it answered with. */
+  #refused(res: HttpResponse): AuthFIError {
+    return noteRetryAfter(
+      refusalWithFix(res, this.#options.observe === true),
+      retryAfterMs(res.headers, this.#core.clock.now()),
+    );
   }
 
   async mint(request: {

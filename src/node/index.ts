@@ -11,6 +11,7 @@ import { calculateJwkThumbprint, exportJWK, exportPKCS8 } from 'jose';
 import { open, readFile, stat } from 'node:fs/promises';
 import { AgentKey, generatePair, type AgentAlgorithm } from '../agents/agent-key.js';
 import type { AgentAuth } from '../agents/agent.js';
+import type { AttestBackoff } from '../agents/attest-backoff.js';
 import { deviceSignature, InstanceAuth, type Configuration, type Evidence } from '../agents/instance.js';
 import { ConfigurationError } from '../core/errors.js';
 import { consoleLogger, warnOnce } from '../core/logger.js';
@@ -284,7 +285,11 @@ const NO_EVIDENCE = `this agent shows no evidence of where it runs: on Kubernete
  * ({@link findEvidence}), and the configuration it runs (`AUTHFI_CONFIG_VERSION`, `AUTHFI_CONFIG_DIGEST`;
  * `AUTHFI_IMAGE_DIGEST` for its image). It throws a {@link ConfigurationError} that names what is missing.
  */
-export async function instanceFromEnv(af: AuthFI, env: InstanceEnv = process.env): Promise<InstanceAuth> {
+export async function instanceFromEnv(
+  af: AuthFI,
+  env: InstanceEnv = process.env,
+  attestBackoff?: AttestBackoff,
+): Promise<InstanceAuth> {
   const agentId = env.AUTHFI_AGENT_ID?.trim() ?? '';
   if (agentId === '') throw new ConfigurationError('AUTHFI_AGENT_ID is not set');
   const evidence = await findEvidence(env);
@@ -305,6 +310,7 @@ export async function instanceFromEnv(af: AuthFI, env: InstanceEnv = process.env
     observe,
     imageDigest: image === undefined || image === '' ? undefined : image,
     resource: resource === undefined || resource === '' ? undefined : resource,
+    attestBackoff,
   });
 }
 
@@ -354,7 +360,7 @@ async function optionalOtel(): Promise<OpenTelemetryApi | undefined> {
  */
 export async function connect(
   env: ConnectEnv = process.env,
-  options: Partial<AuthFIOptions> = {},
+  { attestBackoff, ...options }: Partial<AuthFIOptions> & { readonly attestBackoff?: AttestBackoff } = {},
 ): Promise<Connection> {
   const otel = options.otel ?? (await optionalOtel());
   const af = AuthFI.fromEnv(
@@ -364,7 +370,8 @@ export async function connect(
   if (set(env.AUTHFI_AGENT_ID)) {
     const names = set(env.AUTHFI_AGENT_KEY_FILE) || set(env.AUTHFI_AGENT_PRIVATE_KEY);
     const configured = set(env.AUTHFI_CONFIG_VERSION) || set(env.AUTHFI_CONFIG_DIGEST) || observeOf(env);
-    if ((await findEvidence(env)) !== undefined && (configured || !names)) return instanceFromEnv(af, env);
+    if ((await findEvidence(env)) !== undefined && (configured || !names))
+      return instanceFromEnv(af, env, attestBackoff);
     if (!names) {
       throw new ConfigurationError(
         'AUTHFI_AGENT_ID is set but the agent has no way to sign in: bind its workload and run it there (a projected service-account token, or AUTHFI_DEVICE_KEY_FILE), or, legacy, set AUTHFI_AGENT_KEY_FILE',
