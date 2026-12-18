@@ -38,6 +38,26 @@ export interface Configuration {
 /** The longest an attestation may live (contract C2). */
 export const MAX_ATTESTATION_SECONDS = 900;
 const POP_SECONDS = 60;
+/** The bound on one shared attestation attempt: it runs on its own signal, not on any caller's. */
+const ATTEST_TIMEOUT_MS = 60_000;
+
+/** `promise`, or the rejection of `signal` when it aborts first; the promise itself is not cancelled. */
+function withSignal<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) return promise;
+  if (signal.aborted) {
+    promise.catch(() => undefined);
+    return Promise.reject(signal.reason as Error);
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => {
+      reject(signal.reason as Error);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => {
+      signal.removeEventListener('abort', onAbort);
+    });
+  });
+}
 const ATTEST_PATH = '/apis/regional/v1/ai/agents/attest';
 /** The `typ` of the instance attestation. */
 export const ATTESTATION_TYP = 'oauth-client-attestation+jwt';
@@ -238,9 +258,9 @@ class Attestor implements InstanceSignIn {
     if (held?.thumbprint === signer.thumbprint && held.expiresAt * 1000 - core.clock.now() > this.#skew) {
       return held;
     }
-    if (this.#flight !== undefined) return this.#flight;
+    if (this.#flight !== undefined) return withSignal(this.#flight, signal);
     this.#hold.check(core.clock);
-    const flight = this.#attestOnce(signer, signal)
+    const flight = this.#attestOnce(signer, AbortSignal.timeout(ATTEST_TIMEOUT_MS))
       .then(
         (attestation) => {
           this.#hold.succeeded();
@@ -255,7 +275,7 @@ class Attestor implements InstanceSignIn {
         this.#flight = undefined;
       });
     this.#flight = flight;
-    return flight;
+    return withSignal(flight, signal);
   }
 
   async #attestOnce(signer: DPoPSigner, signal?: AbortSignal): Promise<Attestation> {

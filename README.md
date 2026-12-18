@@ -408,6 +408,16 @@ key. `connect()` finds the evidence itself:
 | `AUTHFI_CONFIG_OBSERVE` | `1` asks to be admitted with no approved version, to be observed (`observe: true` on `InstanceAuth`). Off by default, and not set together with the version and digest. The platform admits it only while a person has an observation window open for the agent in the console, and such an instance cannot ask a person (CIBA, an approval) |
 | `AUTHFI_IMAGE_DIGEST` | the image it runs, `sha256:<64 hex>` |
 
+A refused attestation is held, not asked again on every call: the same error is raised with no request until a wait ends.
+`attestBackoff` on `InstanceAuth`, `instanceFromEnv()` and `connect()` sets the wait:
+
+| `attestBackoff` | Default | |
+|---|---|---|
+| `baseMs` | `5000` | The wait after the first failure; each further failure doubles it, jittered |
+| `maxMs` | `300000` | The cap after a refusal that needs a person (`config_not_approved`, observe-only), and on a `Retry-After` |
+| `unavailableMaxMs` | `30000` | The cap after a 5xx, a network failure or another refusal |
+| `random` | `Math.random` | A number in [0, 1) for the jitter; tests pass a fixed one |
+
 The instance then runs challenge, attest and the token request (`OAuth-Client-Attestation`,
 `OAuth-Client-Attestation-PoP` and `DPoP` headers), and attests again before the attestation expires.
 `instance.instanceId` is the id the platform gave it. A key file named with no configuration is the legacy key,

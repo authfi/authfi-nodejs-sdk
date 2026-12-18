@@ -20,6 +20,8 @@ const TERMINAL_CODES: ReadonlySet<string> = new Set([
   'unauthorized_client',
 ]);
 const MAX_DOUBLINGS = 30;
+/** The least a `Retry-After` holds for, so a `0` cannot make the client hammer. */
+const MIN_RETRY_AFTER_MS = 1_000;
 
 type Kind = 'terminal' | 'rate_limited' | 'transient';
 
@@ -98,7 +100,8 @@ export class AttestHold {
     const ceiling = Math.min(cap, this.#base * 2 ** Math.min(this.#failures - 1, MAX_DOUBLINGS));
     let wait = ceiling * (0.5 + 0.5 * this.#random());
     const told = advised.get(error as AuthFIError);
-    if (kind === 'rate_limited' && told !== undefined) wait = Math.min(told, this.#max);
+    if (kind === 'rate_limited' && told !== undefined)
+      wait = Math.max(MIN_RETRY_AFTER_MS, Math.min(told, this.#max));
     this.#until = clock.monotonic() + wait;
     this.#error = error as AuthFIError;
   }

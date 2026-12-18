@@ -230,6 +230,75 @@ describe('an instance whose attestation is refused holds the refusal', () => {
     expect(attempts()).toBe(1);
   });
 
+  it('lets a caller cancel without failing the callers that joined the same attempt', async () => {
+    const { agent, p, answer, attempts } = await setup();
+    p.attestLifetime = 61;
+    const request = await agent.requestUserToken({ loginHint: 'a@b.c', bindingMessage: 'Refund' });
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const real = (p as unknown as { attest(r: Recorded): Promise<Response> }).attest.bind(p);
+    answer(async (r) => {
+      await gate;
+      return real(r);
+    });
+    const controller = new AbortController();
+    const poll = agent.awaitUserToken(request, { signal: controller.signal });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const joined = agent.token({ resource: 'api_b' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(attempts()).toBe(2);
+    controller.abort(new Error('cancelled by the poller'));
+    await expect(poll).rejects.toThrow('cancelled by the poller');
+    release?.();
+    await expect(joined).resolves.toMatch(/^eyJ/);
+    await agent.token({ resource: 'api_c' });
+    expect(attempts()).toBe(2);
+  });
+
+  it('holds a network failure with the short cap, not the terminal one', async () => {
+    const { agent, answer, attempts, clock } = await setup();
+    answer(networkError);
+    for (let i = 0; i < 10; i += 1) {
+      clock.advance(400_000);
+      await expect(agent.token({ force: true })).rejects.toBeInstanceOf(TransportError);
+    }
+    const count = attempts();
+    clock.advance(29_000);
+    await expect(agent.token({ force: true })).rejects.toBeInstanceOf(TransportError);
+    expect(attempts()).toBe(count);
+    clock.advance(1_100);
+    await expect(agent.token({ force: true })).rejects.toBeInstanceOf(TransportError);
+    expect(attempts()).toBe(count + 1);
+  });
+
+  it('holds the opaque 401 of an observing instance with the terminal cap', async () => {
+    const { agent, attempts, clock } = await setup(NO_JITTER, true);
+    for (let i = 0; i < 10; i += 1) {
+      clock.advance(400_000);
+      await rejected(agent.token());
+    }
+    const count = attempts();
+    clock.advance(250_000);
+    await askMany(agent, 3);
+    expect(attempts()).toBe(count);
+    clock.advance(50_000);
+    await rejected(agent.token());
+    expect(attempts()).toBe(count + 1);
+  });
+
+  it('holds a 429 with Retry-After 0 for at least a second', async () => {
+    const { agent, answer, attempts, clock } = await setup();
+    answer(refuse('rate_limited', 429, { 'retry-after': '0' }));
+    await rejected(agent.token());
+    await askMany(agent, 20);
+    expect(attempts()).toBe(1);
+    clock.advance(1_100);
+    await rejected(agent.token());
+    expect(attempts()).toBe(2);
+  });
+
   it('does not hold a local error', async () => {
     const { clock, p } = await setup();
     const af = new AuthFI({ issuer: p.issuer, fetch: p.fetch, clock, retries: 0, logger: quiet });
