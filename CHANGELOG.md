@@ -13,6 +13,7 @@ All notable changes to this package. It follows [Semantic Versioning](https://se
 - `gateway.fetch` sends a token to its own gateway door only, and refuses any other URL before anything is sent.
 - An answer with no OAuth error is reported with its status, the first line of its body and the request id.
 - `GatewayTokenRefused` gives the reason the gateway sent with the refusal.
+- Each attempt is timed in whole milliseconds: the lesser of `attemptMs` and the time left of `totalMs`, rounded up.
 
 - **A refused attestation is held, not asked again on every call**: after `config_not_approved` (or an observe-only
   refusal) an `InstanceAuth` raises the same error at once, with no request, until a wait ends: 5 s, doubling with

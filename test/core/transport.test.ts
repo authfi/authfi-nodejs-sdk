@@ -173,6 +173,35 @@ describe('timeouts', () => {
     expect(fake.requests).toHaveLength(1);
   });
 
+  it('gives a retry the time left in whole milliseconds, when the clock reads fractions', async () => {
+    const timer = vi.spyOn(AbortSignal, 'timeout');
+    const fake = new FakeFetch();
+    const { t, clock } = transport(fake);
+    fake.on('GET', URL1, (_req, n) => {
+      if (n > 1) return json({ ok: true });
+      clock.advance(20_000.25);
+      return networkError();
+    });
+    await expect(t.send({ method: 'GET', url: URL1, retry: 'safe' })).resolves.toMatchObject({ status: 200 });
+    const given = timer.mock.calls.map(([ms]) => ms);
+    expect(given).toHaveLength(2);
+    expect(given.every((ms) => Number.isInteger(ms) && ms > 0)).toBe(true);
+    expect(given[1]).toBeLessThanOrEqual(10_000);
+    timer.mockRestore();
+  });
+
+  it.each([
+    ['a fraction of a millisecond left', { attemptMs: 0.25, totalMs: 0.5 }, 1],
+    ['limits longer than a timer keeps', { attemptMs: 2 ** 40, totalMs: 2 ** 41 }, 2 ** 31 - 1],
+  ])('hands the timer a value it takes: %s', async (_name, limits, expected) => {
+    const timer = vi.spyOn(AbortSignal, 'timeout');
+    const fake = new FakeFetch().on('GET', URL1, () => json({ ok: true }));
+    const { t } = transport(fake, limits);
+    await t.send({ method: 'GET', url: URL1, retry: 'safe' });
+    expect(timer.mock.calls).toEqual([[expected]]);
+    timer.mockRestore();
+  });
+
   it('passes the caller abort reason through', async () => {
     const fake = new FakeFetch().on('GET', URL1, () => hang());
     const { t } = transport(fake);
