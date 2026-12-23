@@ -220,6 +220,21 @@ describe('the gateway fetch', () => {
     );
   });
 
+  it('leaves a page AuthFi passes on as it is', async () => {
+    const { gateway, as, fake } = await setup();
+    fake.on(
+      'POST',
+      `${as.issuer}/gateway/mcp`,
+      () =>
+        new Response('<p>not available in your country</p>', {
+          status: 403,
+          headers: { 'content-type': 'TEXT/HTML', 'cf-ray': 'abc-BOM', 'x-request-id': 'r1' },
+        }),
+    );
+    const res = await gateway.fetch(`${as.issuer}/gateway/mcp`, { method: 'POST', body: '{}' });
+    expect(await res.text()).toBe('<p>not available in your country</p>');
+  });
+
   it('sends a token to its own door only', async () => {
     const { gateway, as, fake } = await setup();
     let seen = 0;
