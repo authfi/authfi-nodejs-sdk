@@ -121,6 +121,8 @@ export const MAX_JSON_BYTES = 1024 * 1024;
 export const MAX_DOCUMENT_BYTES = 256 * 1024;
 const BACKOFF_BASE_MS = 200;
 const BACKOFF_CAP_MS = 2000;
+/** The longest delay a Node timer keeps. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /** The error context of an answer, for an error built from it. */
 export function contextOf(res: HttpResponse): ErrorContext {
@@ -260,7 +262,9 @@ export class Transport {
       if (req.dpop !== undefined)
         headers.set('dpop', await req.dpop.signer.proof(req.method, req.url, req.dpop.accessToken));
       const body = prepared.body ?? req.body;
-      const timeout = AbortSignal.timeout(Math.min(attemptMs, remaining));
+      // AbortSignal.timeout takes whole milliseconds only, and a monotonic clock reads fractions of one.
+      const limitMs = Math.ceil(Math.min(attemptMs, remaining, MAX_TIMER_MS));
+      const timeout = AbortSignal.timeout(limitMs);
       const signal = req.signal === undefined ? timeout : AbortSignal.any([timeout, req.signal]);
 
       let res: Response;
@@ -278,7 +282,7 @@ export class Transport {
         const error = new TransportError(
           timedOut ? 'timeout' : 'network_error',
           timedOut
-            ? `${req.method} ${req.url} timed out after ${String(Math.min(attemptMs, remaining))} ms`
+            ? `${req.method} ${req.url} timed out after ${String(limitMs)} ms`
             : `${req.method} ${req.url} failed: ${cause instanceof Error ? cause.message : String(cause)}`,
           { requestId: id, retryable: retry === 'safe', cause },
         );
