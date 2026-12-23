@@ -222,6 +222,12 @@ export type CloudCredentialOutcome =
   | { readonly kind: 'issued'; readonly handle: CloudHandle }
   | { readonly kind: 'approval_required'; readonly approvalId: string };
 
+/** The reason a `WWW-Authenticate` challenge gives (`error_description`), when it gives one. */
+function challengeReason(challenge: string | null): string | undefined {
+  const reason = /error_description="([^"]{1,200})"/.exec(challenge ?? '')?.[1];
+  return reason === undefined || reason === '' ? undefined : reason;
+}
+
 function textOf(result: ToolResult): string {
   return (result.content ?? [])
     .map((p) =>
@@ -550,9 +556,10 @@ export class Gateway {
     const answeredRun = res.headers.get(RUN_HEADER);
     if (answeredRun !== null && answeredRun !== '') this.#serverRunId = answeredRun;
     if (res.status === 401) {
+      const reason = challengeReason(res.headers.get('www-authenticate'));
       await res.body?.cancel();
       throw new GatewayTokenRefused(
-        'the gateway refused the token: it is missing, expired, revoked or for another audience',
+        `the gateway refused the token: ${reason ?? 'it is missing, expired, revoked or for another audience'}`,
         {
           status: 401,
           requestId: res.headers.get('x-request-id') ?? headers.get('x-request-id') ?? undefined,

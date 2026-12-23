@@ -192,6 +192,14 @@ describe('the gateway fetch', () => {
       name: 'GatewayTokenRefused',
       requestId: 'srv-1',
     });
+    fake.on('POST', `${as.issuer}/gateway/mcp`, () =>
+      json({ error: 'invalid_token' }, 401, {
+        'www-authenticate': 'Bearer error="invalid_token", error_description="the agent was revoked"',
+      }),
+    );
+    await expect(gateway.fetch(`${as.issuer}/gateway/mcp`, { method: 'POST', body: '{}' })).rejects.toThrow(
+      'the gateway refused the token: the agent was revoked',
+    );
   });
 
   it('a delegated token has its own gateway, as the actor', async () => {
