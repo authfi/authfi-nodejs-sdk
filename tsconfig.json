@@ -24,6 +24,7 @@
       "@authfi/sdk": ["./src/index.ts"],
       "@authfi/sdk/admin": ["./src/admin/index.ts"],
       "@authfi/sdk/express": ["./src/express/index.ts"],
+      "@authfi/sdk/mastra": ["./src/mastra/index.ts"],
       "@authfi/sdk/node": ["./src/node/index.ts"],
       "@authfi/sdk/saml": ["./src/saml/index.ts"],
       "@authfi/sdk/signals": ["./src/signals/index.ts"],
