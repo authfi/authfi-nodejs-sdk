@@ -2,8 +2,8 @@
 // Only AuthFI is a stand-in. The model asks for a tool a person must approve, so each run proves the
 // model, the tool, the wait for the decision and, where the adapter exports them, the steps.
 //
-// authfi.io shows these files byte for byte and records each one's sha256, so a changed sample is changed
-// there too.
+// authfi.io shows the lines between `site:begin` and `site:end`, cut from a copy of each file that it holds
+// byte for byte with its sha256, so a changed sample is changed there too.
 
 import { readdirSync, readFileSync, rmSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

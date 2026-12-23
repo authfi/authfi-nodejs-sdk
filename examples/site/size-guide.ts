@@ -15,6 +15,7 @@ const mcp = await createMCPClient({
   transport: authfi.mcpTransport(),
 });
 
+// site:begin
 const { text } = await generateText({
   model: createAnthropic(authfi.anthropic())(
     'claude-haiku-5-5',
@@ -25,6 +26,7 @@ const { text } = await generateText({
   telemetry: { functionId: 'size-guide' },
   prompt: 'Which size fits a 96 cm chest?',
 });
+// site:end
 console.log(text);
 await mcp.close();
 await steps.shutdown(); // sends the last steps

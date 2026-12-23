@@ -8,6 +8,7 @@ const authfi = createMastra({
   source: await connect(), // reads AUTHFI_* variables
   waitInTool: true, // a held call waits for a person
 });
+// site:begin
 const mcp = new MCPClient({
   servers: { authfi: authfi.mcpServer() },
 });
@@ -18,6 +19,7 @@ const agent = new Agent({
   model: createOpenAI(authfi.openai()).chat('gpt-5-mini'),
   tools: authfi.tools(await mcp.listTools()),
 });
+// site:end
 
 const { text } = await agent.generate('Plan the menu');
 console.log(text);
