@@ -18,6 +18,7 @@ All notable changes to this package. It follows [Semantic Versioning](https://se
 - When AuthFI says the person's sign-in has ended, `exchange()` and the delegated token throw `ConsentExpired` and
   the token is not sent again. Any other refused exchange is tried again after 30 s.
 - A token answered with `expires_in` 0 is expired.
+- Each attempt is timed in whole milliseconds: the lesser of `attemptMs` and the time left of `totalMs`, rounded up.
 
 - **A refused attestation is held, not asked again on every call**: after `config_not_approved` (or an observe-only
   refusal) an `InstanceAuth` raises the same error at once, with no request, until a wait ends: 5 s, doubling with
