@@ -3,7 +3,7 @@
 All notable changes to this package. It follows [Semantic Versioning](https://semver.org): before
 1.0 a minor version may break, but only with an entry here and one minor version of deprecation.
 
-## Unreleased
+## 0.3.0
 
 ### Added
 
@@ -11,7 +11,8 @@ All notable changes to this package. It follows [Semantic Versioning](https://se
   in as an instance, with its own token as the actor.
 - A request stopped by the network in front of AuthFi says so, with the reference to quote.
 - `gateway.fetch` sends a token to its own gateway door only, and refuses any other URL before anything is sent.
-- An answer with no OAuth error is reported with its status, the first line of its body and the request id.
+- A token answer with no OAuth error is reported with its status, the request id and, for an error page, its first
+  line with everything the request sent taken out.
 - `GatewayTokenRefused` gives the reason the gateway sent with the refusal.
 
 - **A refused attestation is held, not asked again on every call**: after `config_not_approved` (or an observe-only
