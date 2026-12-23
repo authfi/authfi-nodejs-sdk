@@ -776,7 +776,6 @@ export class AgentAuth extends BaseTokenSource {
     return this.#delegated('exchange', first.response, sendTo, exchangeOnce, first.bound);
   }
 
-  /** Refuses a call that signs with the agent's key when this is an instance, which has none. */
   /**
    * Who starts a mandate. An instance is named by its own gateway token, bound to the instance key that will hold
    * the mandate; an agent with a key signs an assertion per attempt.

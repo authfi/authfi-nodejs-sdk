@@ -5,6 +5,7 @@ import {
   NotSupportedError,
   TransportError,
 } from '../core/errors.js';
+import { redact } from '../core/logger.js';
 import { isValidRequestId, isValidRunId, newRunId, requestId as newRequestId } from '../core/ids.js';
 import { apiErrorOf, dataOf } from '../core/oauth.js';
 import type { DPoPSigner } from '../core/dpop.js';
@@ -225,7 +226,7 @@ export type CloudCredentialOutcome =
 /** The reason a `WWW-Authenticate` challenge gives (`error_description`), when it gives one. */
 function challengeReason(challenge: string | null): string | undefined {
   const reason = /error_description="([^"]{1,200})"/.exec(challenge ?? '')?.[1];
-  return reason === undefined || reason === '' ? undefined : reason;
+  return reason === undefined || reason === '' ? undefined : redact(reason);
 }
 
 function textOf(result: ToolResult): string {
