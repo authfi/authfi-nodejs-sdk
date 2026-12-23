@@ -8,14 +8,14 @@ import {
   type AuthFIError,
 } from '../core/errors.js';
 import type { ServerMetadata } from '../core/metadata.js';
-import { GRANT, apiErrorOf, requestToken, type TokenResponse } from '../core/oauth.js';
+import { GRANT, apiErrorOf, sendTokenRequest, type TokenResponse } from '../core/oauth.js';
 import { coreOf, type AuthFI, type Core } from '../core/project.js';
 import { Secret } from '../core/secret.js';
 import { contextOf, jsonOf, retryAfterMs, type HttpResponse } from '../core/transport.js';
 import { decodeUnverified } from '../verify/verifier.js';
 import { AgentAuth, type InstanceSignIn } from './agent.js';
 import type { AgentAlgorithm, Signer } from './agent-key.js';
-import { AttestHold, noteRetryAfter, type AttestBackoff } from './attest-backoff.js';
+import { AttestHold, noteRetryAfter, type AttestBackoff, type SignInGate } from './attest-backoff.js';
 import { noAssertion } from './no-assertion.js';
 
 /** Where an instance of the agent runs, and how it proves it: the Attester's evidence (RFC 9334). */
@@ -267,7 +267,7 @@ class Attestor implements InstanceSignIn {
           return attestation;
         },
         (error: unknown) => {
-          this.#hold.failed(error, core.clock, this.#options.observe === true);
+          this.#hold.failed(error, core.clock);
           throw error;
         },
       )
@@ -361,9 +361,10 @@ class Attestor implements InstanceSignIn {
     meta: ServerMetadata;
     resource: string | undefined;
     signer: DPoPSigner;
+    signIns: SignInGate;
     signal?: AbortSignal | undefined;
   }): Promise<TokenResponse> {
-    const { meta, resource, signer, signal } = request;
+    const { meta, resource, signer, signIns, signal } = request;
     if (
       meta.grant_types_supported !== undefined &&
       !meta.grant_types_supported.includes(GRANT.clientCredentials)
@@ -374,10 +375,9 @@ class Attestor implements InstanceSignIn {
       );
     }
     const agentId = this.#options.agentId;
-    const attestation = await this.attestation(signer, signal);
-    return requestToken(
-      this.#core.transport,
-      {
+    return signIns.request(resource, this.#core.clock, async () => {
+      const attestation = await this.attestation(signer, signal);
+      return sendTokenRequest(this.#core.transport, {
         tokenEndpoint: meta.token_endpoint,
         params: { grant_type: GRANT.clientCredentials, client_id: agentId, resource },
         // Not sent again after it may have arrived: its proof carries a single-use jti.
@@ -385,9 +385,8 @@ class Attestor implements InstanceSignIn {
         signal,
         dpop: signer,
         attempt: async () => ({ headers: await attestation() }),
-      },
-      () => this.#core.clock.now(),
-    );
+      });
+    });
   }
 
   /**
