@@ -27,8 +27,13 @@ export interface CheckResult {
 
 /**
  * Asks the project's decision point (`POST /apis/regional/v1/check`) a per-object question, for a
- * fresh answer, or for a delegated token that carries no permissions. Any project access token may
- * call it: a {@link TokenSource}, or a token you hold wrapped in a {@link Secret}.
+ * fresh answer, or for a delegated token that carries no permissions.
+ *
+ * An application asks with its own token for your project's API: it lists `<issuer>/apis` in its allowed
+ * audiences, holds a role with `check:policy`, and requests that resource
+ * (`af.clientCredentials({ clientId, clientSecret, resource: issuer + '/apis', sendTo: [af.apiOrigin] })`).
+ * It may ask about a `user:`, `app:` or `agent:` subject on your own objects (`x:document:42`), and is
+ * answered without a `reason`.
  */
 export async function checkAccess(
   core: Core,
