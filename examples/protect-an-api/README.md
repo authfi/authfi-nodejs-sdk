@@ -4,7 +4,7 @@ An Express API that verifies AuthFI access tokens and authorizes each route on p
 
 ```bash
 cp .env.example .env    # set AUTHFI_ISSUER and API_AUDIENCE
-npm install --allow-git=root github:authfi/authfi-nodejs-sdk#505221a6316ee912a74538474ec2c5cbad91e805 express
+npm install --allow-git=root github:authfi/authfi-nodejs-sdk#v0.3.0 express
 node --env-file=.env --import tsx server.ts
 ```
 

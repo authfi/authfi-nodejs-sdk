@@ -1,14 +1,14 @@
 # Changelog
 
 All notable changes to this package. It follows [Semantic Versioning](https://semver.org): before
-1.0 a minor version may break, but only with an entry here and one minor version of deprecation.
+1.0 a minor version may break, with an entry here. From 1.0 a break also gets one minor version of deprecation.
 
 ## 0.3.0 - 2026-12-24
 
 ### Changed
 
 - `gateway.fetch` sends a token to its own gateway door only, and refuses any other URL before anything is sent.
-- **The gateway's doors are under `/gateway`.** Tools are `<issuer>/gateway/mcp`, models `<issuer>/gateway/llm` (and `/gateway/llm/v1`),
+- **Breaking: the gateway's doors are under `/gateway`.** Tools are `<issuer>/gateway/mcp`, models `<issuer>/gateway/llm` (and `/gateway/llm/v1`),
   the cloud secret redeem `<issuer>/gateway/mcp/cloud/credentials/{id}/secret` and the trace export `<issuer origin>/gateway/otlp/v1/traces`.
   A token names the door's resource at that spelling (`resource=<issuer>/gateway/mcp`). A base URL you wrote by hand must follow.
 
