@@ -350,7 +350,7 @@ describe('token exchange', () => {
     const { agent, as, clock } = await setup();
     const personToken = await as.t.sign({ sub: 'usr_9', exp: Math.floor(clock.now() / 1000) + 600 });
     const delegated = await agent.exchange(new Secret(personToken));
-    clock.advance(860_000);
+    clock.advance(910_000);
     await expect(delegated.token()).rejects.toMatchObject({ name: 'ConsentExpired' });
   });
 
@@ -374,6 +374,109 @@ describe('token exchange', () => {
     await expect(agent.exchange(new Secret('x'), { resource: 'api_orders' })).rejects.toThrow(
       'sendTo is required',
     );
+  });
+
+  async function held(lifetime: number | undefined) {
+    const s = await setup();
+    const personToken = await s.as.t.sign({ sub: 'usr_9', exp: Math.floor(s.clock.now() / 1000) + 3600 });
+    const mine = await s.as.t.sign({ sub: 'usr_9', exp: Math.floor(s.clock.now() / 1000) + 40 });
+    const asked: string[] = [];
+    const answer = { refusal: undefined as undefined | { error: string; error_description: string }, lifetime };
+    const url = `${s.as.issuer}/oauth/token`;
+    const agentToken = await s.agent.token();
+    s.fake.on('POST', url, (r) => {
+      if (!r.body.includes('token-exchange')) return json({ access_token: agentToken, expires_in: 900 });
+      asked.push(r.body);
+      if (answer.refusal !== undefined) return json(answer.refusal, 400);
+      return json({
+        access_token: mine,
+        ...(answer.lifetime === undefined ? {} : { expires_in: answer.lifetime }),
+      });
+    });
+    return { ...s, answer, asked, mine, exchange: () => s.agent.exchange(new Secret(personToken)) };
+  }
+
+  const stopped = {
+    error: 'invalid_grant',
+    error_description: 'EIDENTITY018: the sign-in behind subject_token has ended; the person must sign in again',
+  };
+
+  it("a token that ends with the person's own is used until it expires, with no exchange per call", async () => {
+    const { exchange, asked, clock } = await held(40);
+    const delegated = await exchange();
+    const first = await delegated.token();
+    clock.advance(39_000);
+    expect(await delegated.token()).toBe(first);
+    expect(asked).toHaveLength(1);
+    clock.advance(2_000);
+    await delegated.token();
+    expect(asked).toHaveLength(2);
+  });
+
+  it('uses the held token when the person has been stopped, then says so without asking again', async () => {
+    const { exchange, answer, asked, clock } = await held(300);
+    const delegated = await exchange();
+    const first = await delegated.token();
+    answer.refusal = stopped;
+    clock.advance(250_000);
+    expect([await delegated.token(), await delegated.token()]).toEqual([first, first]);
+    expect(asked).toHaveLength(2);
+    clock.advance(60_000);
+    for (const force of [false, false, true]) {
+      await expect(delegated.token({ force })).rejects.toMatchObject({
+        name: 'ConsentExpired',
+        code: 'invalid_grant',
+        message: expect.stringContaining('call exchange() with their new token') as string,
+      });
+    }
+    expect(asked).toHaveLength(2);
+  });
+
+  it('a stopped person is refused with a typed error at the first exchange', async () => {
+    const { exchange, answer } = await held(300);
+    answer.refusal = stopped;
+    await expect(exchange()).rejects.toMatchObject({ name: 'ConsentExpired' });
+  });
+
+  it.each([
+    'subject_token verification failed',
+    'subject_token is about to expire; ask with a newer one',
+    'consent to this application was withdrawn',
+    'actor_token verification failed',
+  ])('any other refusal is sent again after a wait, and a success then serves: %s', async (said) => {
+    const { exchange, answer, asked, clock } = await held(300);
+    const delegated = await exchange();
+    answer.refusal = { error: 'invalid_grant', error_description: said };
+    clock.advance(245_000);
+    await delegated.token();
+    clock.advance(29_000);
+    await delegated.token();
+    expect(asked).toHaveLength(2);
+    answer.refusal = undefined;
+    clock.advance(1_000);
+    await delegated.token();
+    expect(asked).toHaveLength(3);
+  });
+
+  it('a failed exchange is not asked again on every call', async () => {
+    const { exchange, answer, asked, clock } = await held(300);
+    const delegated = await exchange();
+    answer.refusal = { error: 'access_denied', error_description: 'no' };
+    clock.advance(301_000);
+    for (let i = 0; i < 3; i++)
+      await expect(delegated.token()).rejects.toMatchObject({ code: 'access_denied' });
+    expect(asked).toHaveLength(2);
+    answer.refusal = undefined;
+    clock.advance(30_000);
+    await delegated.token();
+    expect(asked).toHaveLength(3);
+  });
+
+  it('an answer of expires_in 0 is expired, whatever the token says', async () => {
+    const { exchange, clock } = await held(0);
+    const delegated = await exchange();
+    expect(delegated.expiresAt.getTime()).toBe(clock.now());
+    await expect(delegated.token()).rejects.toMatchObject({ name: 'ConsentExpired' });
   });
 
   it('a refused exchange keeps its code', async () => {
