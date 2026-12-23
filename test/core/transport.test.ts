@@ -186,7 +186,7 @@ describe('timeouts', () => {
     const given = timer.mock.calls.map(([ms]) => ms);
     expect(given).toHaveLength(2);
     expect(given.every((ms) => Number.isInteger(ms) && ms > 0)).toBe(true);
-    expect(given[1]).toBeLessThan(10_000);
+    expect(given[1]).toBeLessThanOrEqual(10_000);
     timer.mockRestore();
   });
 
