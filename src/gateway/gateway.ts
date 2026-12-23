@@ -417,11 +417,20 @@ export class Gateway {
     return `${this.llmUrl}/v1/realtime`;
   }
 
-  /** The credential for the door `url` is at: the LLM door's own, or the MCP one. Never the other door's. */
+  /** The credential for the door `url` is at: the LLM door's own, or the MCP one (which traces take too). No other URL. */
   #sourceFor(url: string): TokenSource {
     const u = new URL(url);
     const at = `${u.origin}${u.pathname}`;
-    if (at !== this.llmUrl && !at.startsWith(`${this.llmUrl}/`)) return this.#source;
+    const under = (door: string): boolean => at === door || at.startsWith(`${door}/`);
+    // Each token goes to its own door only. An encoded slash could name another path at the server.
+    const plain = !/%2f|%5c/i.test(u.pathname);
+    if (!plain || !under(this.llmUrl)) {
+      if (plain && (under(this.mcpUrl) || under(`${new URL(this.mcpUrl).origin}/gateway/otlp`)))
+        return this.#source;
+      throw new ConfigurationError(
+        `${url} is not a gateway address: this credential goes to ${this.mcpUrl} and ${this.llmUrl} only`,
+      );
+    }
     if (this.#llm === undefined) {
       throw new ConfigurationError(
         `${url} is on the LLM door, which takes a token minted for ${this.llmUrl}, and this credential has only the ` +

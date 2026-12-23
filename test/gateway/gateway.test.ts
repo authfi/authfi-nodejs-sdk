@@ -202,6 +202,27 @@ describe('the gateway fetch', () => {
     );
   });
 
+  it('sends a token to its own door only', async () => {
+    const { gateway, as, fake } = await setup();
+    let seen = 0;
+    for (const path of [
+      '/apis/things',
+      '/gateway/mcpx',
+      '/gateway/llmx',
+      '/oauth/token',
+      '/gateway/mcp%2f..%2fx',
+    ]) {
+      fake.on('POST', `${as.issuer}${path}`, () => {
+        seen += 1;
+        return json({});
+      });
+      await expect(gateway.fetch(`${as.issuer}${path}`, { method: 'POST', body: '{}' })).rejects.toThrow(
+        'is not a gateway address',
+      );
+    }
+    expect(seen).toBe(0);
+  });
+
   it('a delegated token has its own gateway, as the actor', async () => {
     const { agent, as } = await setup();
     const delegated = await agent.exchange(new Secret(await as.t.sign()));
