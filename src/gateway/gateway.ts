@@ -5,6 +5,7 @@ import {
   NotSupportedError,
   TransportError,
 } from '../core/errors.js';
+import { stoppedInFront } from '../core/answer-line.js';
 import { redact } from '../core/logger.js';
 import { isValidRequestId, isValidRunId, newRunId, requestId as newRequestId } from '../core/ids.js';
 import { apiErrorOf, dataOf } from '../core/oauth.js';
@@ -576,7 +577,17 @@ export class Gateway {
         },
       );
     }
-    return res;
+    const stopped = stoppedInFront(res.status, res.headers);
+    if (stopped === undefined) return res;
+    // In the gateway's own shape, so a model provider's SDK or an MCP client shows the words.
+    await res.body?.cancel();
+    return new Response(
+      JSON.stringify({ error: { code: 'request_blocked', type: 'request_blocked', message: stopped } }),
+      {
+        status: res.status,
+        headers: { 'content-type': 'application/json', 'cf-ray': res.headers.get('cf-ray') ?? '' },
+      },
+    );
   };
 
   /**

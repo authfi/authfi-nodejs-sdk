@@ -67,3 +67,14 @@ export function answerLine(
   const [first = ''] = redact(text).trim().split('\n', 1);
   return first.replace(CONTROL, ' ').trim().slice(0, 200);
 }
+
+/**
+ * What to tell a developer about a 403 that is a web page from the network in front of AuthFi and not an
+ * answer of AuthFi's; undefined for any other answer.
+ */
+export function stoppedInFront(status: number, headers: Headers): string | undefined {
+  const ray = headers.get('cf-ray');
+  if (status !== 403 || ray === null || !(headers.get('content-type') ?? '').startsWith('text/html'))
+    return undefined;
+  return `the request was stopped in front of AuthFi, before it reached the service; reference ${redact(ray)}`;
+}

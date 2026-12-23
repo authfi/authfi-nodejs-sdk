@@ -202,6 +202,24 @@ describe('the gateway fetch', () => {
     );
   });
 
+  it('says when a request was stopped in front of AuthFi', async () => {
+    const { gateway, as, fake } = await setup();
+    fake.on(
+      'POST',
+      `${as.issuer}/gateway/mcp`,
+      () =>
+        new Response('<!doctype html>', {
+          status: 403,
+          headers: { 'content-type': 'text/html', 'cf-ray': 'abc-BOM' },
+        }),
+    );
+    const res = await gateway.fetch(`${as.issuer}/gateway/mcp`, { method: 'POST', body: '{}' });
+    expect(res.status).toBe(403);
+    expect(await res.text()).toContain(
+      'stopped in front of AuthFi, before it reached the service; reference abc-BOM',
+    );
+  });
+
   it('sends a token to its own door only', async () => {
     const { gateway, as, fake } = await setup();
     let seen = 0;
