@@ -1,3 +1,4 @@
+import { redact } from './logger.js';
 import { base64, utf8 } from './bytes.js';
 import {
   APIError,
@@ -123,6 +124,15 @@ function parseOrUndefined(res: HttpResponse): unknown {
   }
 }
 
+/** What an answer with no OAuth error said: its first line, redacted, and the ids that find it. */
+function answerOf(res: HttpResponse): string {
+  const [first = ''] = redact(new TextDecoder().decode(res.body.slice(0, 1024))).split('\n', 1);
+  const line = first.trim().slice(0, 200);
+  const ray = res.headers.get('cf-ray');
+  const ids = [`request id ${res.requestId}`, ...(ray === null ? [] : [`cf-ray ${ray}`])];
+  return `${line === '' ? '' : `: ${line}`} (${ids.join(', ')})`;
+}
+
 /**
  * The typed error for an OAuth endpoint's refusal (RFC 6749 §5.2). `insufficient_user_authentication`
  * becomes {@link StepUpRequired} (its `acr` is never parsed out of the description), and 503 or
@@ -135,7 +145,7 @@ export function oauthErrorOf(res: HttpResponse, extra: ErrorContext = {}): OAuth
   if (env === undefined) {
     return new APIError(
       res.status >= 500 ? 'server_error' : 'response_invalid',
-      `the endpoint answered HTTP ${String(res.status)} with no OAuth error`,
+      `the endpoint answered HTTP ${String(res.status)} with no OAuth error${answerOf(res)}`,
       context,
     );
   }
