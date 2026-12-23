@@ -2,7 +2,13 @@ import { redact } from './logger.js';
 
 /** The shortest sent value that is taken out of an answer: shorter ones are words, not credentials. */
 const MIN_SECRET = 6;
-const SECRET_HEADERS = ['authorization', 'dpop', 'oauth-client-attestation', 'oauth-client-attestation-pop', 'cookie'];
+const SECRET_HEADERS = [
+  'authorization',
+  'dpop',
+  'oauth-client-attestation',
+  'oauth-client-attestation-pop',
+  'cookie',
+];
 // eslint-disable-next-line no-control-regex -- control characters are what this removes
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]+/g;
 
