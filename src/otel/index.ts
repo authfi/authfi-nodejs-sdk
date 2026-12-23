@@ -34,7 +34,7 @@ import {
   type SpanExporter,
   type SpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
-import { SignInGate } from '../agents/attest-backoff.js';
+import { whileExporting } from '../agents/attest-backoff.js';
 import { ConfigurationError } from '../core/errors.js';
 import { isValidRunId, newRunId } from '../core/ids.js';
 import { consoleLogger, type Logger } from '../core/logger.js';
@@ -45,6 +45,7 @@ import { LangSmithProcessor, redactSpan } from './langsmith.js';
 /** A credential the exporter can use: anything with gateways, an `AgentAuth` or a `ClientCredentials`. */
 export interface TelemetrySource {
   gateway(): Gateway;
+  /** Not called by the exporter. */
   token?(options?: { force?: boolean }): Promise<string>;
 }
 
@@ -133,9 +134,8 @@ export class AuthFISpanExporter implements SpanExporter {
       spans.map((s) => redactSpan(this.#capture ? s : withoutContent(s))),
     );
     if (body === undefined) return;
-    // An export never signs in again by itself: not after a refused sign-in, and not after a refused token.
-    SignInGate.of(this.#source)?.checkExport();
-    const res = await this.#post(body);
+    // An export never signs in again by itself: it sends the token held, and after a refused token it fails.
+    const res = await whileExporting(this.#source, () => this.#post(body));
     if (res.status !== 200) {
       await res.body?.cancel();
       throw new Error(`AuthFI refused the trace export: HTTP ${String(res.status)}`);

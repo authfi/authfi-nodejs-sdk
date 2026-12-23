@@ -124,18 +124,52 @@ export class AttestHold {
 
 /** Where a credential keeps its {@link SignInGate}; the same symbol in every entry point of the package. */
 const SIGN_INS = Symbol.for('authfi.signIns');
+const EXPORTING = Symbol.for('authfi.exporting');
+
+interface Flag {
+  run<T>(store: true, run: () => T): T;
+  getStore(): true | undefined;
+}
+
+/** Whether the running code is a trace export, where the runtime can carry that across `await`s; one per process. */
+function exportingFlag(): Flag | undefined {
+  const shared = globalThis as unknown as {
+    [EXPORTING]?: Flag;
+    process?: { getBuiltinModule?: (id: string) => { AsyncLocalStorage?: new () => Flag } | undefined };
+  };
+  if (shared[EXPORTING] === undefined) {
+    const als = shared.process?.getBuiltinModule?.('node:async_hooks')?.AsyncLocalStorage;
+    if (als !== undefined) shared[EXPORTING] = new als();
+  }
+  return shared[EXPORTING];
+}
+
+/**
+ * Runs a trace export of `credential`: it sends the token the credential holds, and where it would have to sign
+ * in for one after a refused sign-in, it throws instead. Where the runtime cannot tell an export apart, any
+ * refused sign-in of the credential stops the export.
+ */
+export function whileExporting<T>(credential: object, run: () => Promise<T>): Promise<T> {
+  const flag = exportingFlag();
+  if (flag !== undefined) return flag.run(true, run);
+  SignInGate.of(credential)?.checkExport();
+  return run();
+}
 
 /** The sign-ins of one credential: a hold for each resource it asks tokens for, and whether one needs a person. */
 export class SignInGate {
   readonly #backoff: AttestBackoff;
   readonly #holds = new Map<string, AttestHold>();
-  #needsAPerson: AuthFIError | undefined;
+  /** The resources whose last sign-in was refused until a person acts. */
+  readonly #refusals = new Map<string, AuthFIError>();
+  /** The same, for a sign-in refused before any token was asked for: an attestation, which every resource needs. */
+  #beforeAnyToken: AuthFIError | undefined;
 
   constructor(backoff: AttestBackoff = {}) {
     this.#backoff = backoff;
   }
 
-  /** Lets the trace exporter of `credential` ask before it signs in. */
+  /** Lets the trace exporter of `credential` reach this gate. */
   attach(credential: object): void {
     Object.defineProperty(credential, SIGN_INS, { value: this });
   }
@@ -147,7 +181,7 @@ export class SignInGate {
 
   /**
    * The token `send` is answered, for `resource`. A refusal is held: while the wait lasts it is thrown again and
-   * nothing is sent.
+   * nothing is sent. A trace export sends nothing for a resource whose sign-in was refused until a person acts.
    */
   async request(
     resource: string | undefined,
@@ -155,6 +189,7 @@ export class SignInGate {
     send: () => Promise<HttpResponse>,
   ): Promise<TokenResponse> {
     const key = resource ?? '';
+    if (exportingFlag()?.getStore() === true) this.checkExport(key);
     let hold = this.#holds.get(key);
     if (hold === undefined) this.#holds.set(key, (hold = new AttestHold(this.#backoff)));
     hold.check(clock);
@@ -162,28 +197,25 @@ export class SignInGate {
     try {
       res = await send();
     } catch (error) {
-      this.#refused(error);
+      if (classify(error) === 'terminal') this.#beforeAnyToken = error as AuthFIError;
       throw error;
     }
     if (res.status !== 200) {
       const error = noteRetryAfter(oauthErrorOf(res), retryAfterMs(res.headers, clock.now()));
       hold.failed(error, clock);
-      this.#refused(error);
+      if (classify(error) === 'terminal') this.#refusals.set(key, error);
       throw error;
     }
     hold.succeeded();
-    this.#needsAPerson = undefined;
+    this.#refusals.delete(key);
+    this.#beforeAnyToken = undefined;
     return parseTokenResponse(res, clock.now());
   }
 
-  /** A refused sign-in is noted, so that nothing that runs by itself signs in again before the program does. */
-  #refused(error: unknown): void {
-    if (classify(error) === 'terminal') this.#needsAPerson = error as AuthFIError;
-  }
-
-  /** Throws when the last sign-in was refused until a person acts: trace export never signs in again by itself. */
-  checkExport(): void {
-    const error = this.#needsAPerson;
+  /** Throws when a sign-in for `key` (any, when not given) was refused until a person acts. */
+  checkExport(key?: string): void {
+    const refused = key === undefined ? this.#refusals.values().next().value : this.#refusals.get(key);
+    const error = refused ?? this.#beforeAnyToken;
     if (error === undefined) return;
     const again = Object.create(Object.getPrototypeOf(error) as object) as AuthFIError;
     Object.defineProperties(again, Object.getOwnPropertyDescriptors(error));
