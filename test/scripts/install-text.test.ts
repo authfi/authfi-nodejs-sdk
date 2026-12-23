@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 describe('install text', () => {
-  it('this repository tells people to install @authfi/sdk from the registry', () => {
+  it('this repository tells people to install the SDK from GitHub', () => {
     expect(() => execFileSync(process.execPath, [scriptPath], { encoding: 'utf8' })).not.toThrow();
   });
 
@@ -34,18 +34,15 @@ describe('install text', () => {
     ['docs/x.md', 'pnpm add @authfi-sdk/core\n'],
     ['src/m.ts', "throw new Error('run: yarn add authfi-sdk');\n"],
     ['README.md', 'npm install https://github.com/authfi/authfi-nodejs-sdk/releases/download/v1/a.tgz\n'],
+    ['README.md', 'npm install @authfi/sdk\n'],
+    ['docs/x.md', 'pnpm add ai @authfi/sdk\n'],
   ])('refuses %s containing %j', (name, text) => {
     const r = check({ [name]: text });
     expect(r.status).toBe(1);
     expect(r.stderr).toContain(name);
   });
 
-  it.each([
-    'npm install @authfi/sdk\n',
-    'npm i @authfi/sdk express\n',
-    'pnpm add @authfi/sdk\n',
-    'npm install github:authfi/authfi-nodejs-sdk#v0.2.0 ai\n',
-  ])('accepts %j', (text) => {
+  it.each(['npm install github:authfi/authfi-nodejs-sdk#v0.2.0 ai\n'])('accepts %j', (text) => {
     expect(check({ 'README.md': text }).status).toBe(0);
   });
 });

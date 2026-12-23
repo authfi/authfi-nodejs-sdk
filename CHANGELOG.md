@@ -26,7 +26,7 @@ All notable changes to this package. It follows [Semantic Versioning](https://se
 
 ## 0.2.0
 
-The first public release, on npm as `@authfi/sdk`: `npm install @authfi/sdk`. See [MIGRATION.md](MIGRATION.md) if you ran an earlier build from GitHub.
+The first public release of `@authfi/sdk`. Install it from GitHub as the [README](README.md#install) shows. See [MIGRATION.md](MIGRATION.md) if you ran an earlier build from GitHub.
 
 ### Also in this release
 
