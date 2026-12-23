@@ -7,6 +7,9 @@ All notable changes to this package. It follows [Semantic Versioning](https://se
 
 ### Added
 
+- **An instance starts a mandate**: `agent.mandate()`, `requestMandate()` and `withMandate()` work for an agent that signed
+  in as an instance, with its own token as the actor.
+
 - **A refused attestation is held, not asked again on every call**: after `config_not_approved` (or an observe-only
   refusal) an `InstanceAuth` raises the same error at once, with no request, until a wait ends: 5 s, doubling with
   jitter, to 300 s. A 5xx, a network failure or another refusal waits up to 30 s; a 429 waits its `Retry-After`

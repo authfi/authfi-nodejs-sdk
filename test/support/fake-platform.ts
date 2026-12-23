@@ -333,6 +333,14 @@ export class FakePlatform {
   ): Promise<Response> {
     if (jkt === undefined)
       return json({ error: 'invalid_request', error_description: 'a mandate needs a key' }, 400);
+    // An instance starts a mandate with its own token, which must be bound to the key that will hold it.
+    if (form.get('actor_token_type') === 'urn:ietf:params:oauth:token-type:access_token') {
+      if ((decodeJwt(actor).cnf as { jkt?: string } | undefined)?.jkt !== jkt) {
+        this.refusals.push('mandate:actor not bound to the proof key');
+        return json({ error: 'invalid_grant' }, 400);
+      }
+      return this.mandateAnswer(details, jkt);
+    }
     try {
       const key = await importJWK(this.agentKey.publicJwk() as JWK, this.agentKey.alg);
       const { payload } = await jwtVerify(actor, key, {
@@ -353,6 +361,10 @@ export class FakePlatform {
     }
     if (form.get('actor_token_type') !== 'urn:ietf:params:oauth:token-type:jwt')
       return json({ error: 'invalid_request' }, 400);
+    return this.mandateAnswer(details, jkt);
+  }
+
+  private async mandateAnswer(details: string, jkt: string): Promise<Response> {
     const [entry] = JSON.parse(details) as { type: string; template: string }[];
     if (entry?.type !== 'authfi_mandate') return json({ error: 'invalid_request' }, 400);
     if (entry.template === 'not.allowed') return json({ error: 'access_denied' }, 403);

@@ -426,7 +426,7 @@ The instance then runs challenge, attest and the token request (`OAuth-Client-At
 `instance.instanceId` is the id the platform gave it. A key file named with no configuration is the legacy key,
 as it always was. An instance has no key to sign an assertion with: CIBA (`requestUserToken`, `tokenAsUser`) and
 `requestApproval` carry its token and a proof by its key instead, and the CIBA redeem carries its attestation, as its
-sign-in does. `requestMandate` is refused with the fix; token exchange works. The platform gives every failed sign-in the
+sign-in does. a mandate (`requestMandate`) is started with the instance's token as the actor, and token exchange works the same way. The platform gives every failed sign-in the
 same 401, so an error names the causes to check and points at the `agent.attest.refused` event on the audit tape.
 
 ```ts
