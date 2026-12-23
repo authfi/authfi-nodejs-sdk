@@ -381,7 +381,10 @@ describe('token exchange', () => {
     const personToken = await s.as.t.sign({ sub: 'usr_9', exp: Math.floor(s.clock.now() / 1000) + 3600 });
     const mine = await s.as.t.sign({ sub: 'usr_9', exp: Math.floor(s.clock.now() / 1000) + 40 });
     const asked: string[] = [];
-    const answer = { refusal: undefined as undefined | { error: string; error_description: string }, lifetime };
+    const answer = {
+      refusal: undefined as undefined | { error: string; error_description: string },
+      lifetime,
+    };
     const url = `${s.as.issuer}/oauth/token`;
     const agentToken = await s.agent.token();
     s.fake.on('POST', url, (r) => {
@@ -398,7 +401,8 @@ describe('token exchange', () => {
 
   const stopped = {
     error: 'invalid_grant',
-    error_description: 'EIDENTITY018: the sign-in behind subject_token has ended; the person must sign in again',
+    error_description:
+      'EIDENTITY018: the sign-in behind subject_token has ended; the person must sign in again',
   };
 
   it("a token that ends with the person's own is used until it expires, with no exchange per call", async () => {

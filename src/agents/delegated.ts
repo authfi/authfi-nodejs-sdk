@@ -139,7 +139,10 @@ export class DelegatedToken extends BaseTokenSource {
     try {
       renewed = await this.#flight.run(0, () => renew(), options.signal);
       if (renewed.response.expiresAt <= this.#core.clock.now()) {
-        throw new ConsentExpired('expired_token', "the person's sign-in has run out; they must sign in again");
+        throw new ConsentExpired(
+          'expired_token',
+          "the person's sign-in has run out; they must sign in again",
+        );
       }
     } catch (error) {
       // A caller that gave up says nothing about the exchange.
