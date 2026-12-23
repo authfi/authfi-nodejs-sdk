@@ -67,3 +67,22 @@ export function answerLine(
   const [first = ''] = redact(text).trim().split('\n', 1);
   return first.replace(CONTROL, ' ').trim().slice(0, 200);
 }
+
+/**
+ * What to tell a developer about a 403 that is a web page from the network in front of AuthFi; undefined for
+ * any other answer. AuthFi puts `X-Request-Id` on its own answers, including a model provider's page it passes on.
+ */
+export function stoppedInFront(status: number, headers: Headers): string | undefined {
+  const ray = headers.get('cf-ray');
+  const [media = ''] = (headers.get('content-type') ?? '').split(';', 1);
+  if (
+    status !== 403 ||
+    ray === null ||
+    headers.has('x-request-id') ||
+    media.trim().toLowerCase() !== 'text/html'
+  )
+    return undefined;
+  const words = 'the request was stopped in front of AuthFi, before it reached the service';
+  // The reference comes from a header and goes into logs: quoted only when it looks like one.
+  return /^[A-Za-z0-9-]{1,64}$/.test(ray) ? `${words}; reference ${ray}` : words;
+}

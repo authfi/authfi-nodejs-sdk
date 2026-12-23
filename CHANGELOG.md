@@ -9,6 +9,7 @@ All notable changes to this package. It follows [Semantic Versioning](https://se
 
 - **An instance starts a mandate**: `agent.mandate()`, `requestMandate()` and `withMandate()` work for an agent that signed
   in as an instance, with its own token as the actor.
+- A request stopped by the network in front of AuthFi says so, with the reference to quote.
 - `gateway.fetch` sends a token to its own gateway door only, and refuses any other URL before anything is sent.
 - An answer with no OAuth error is reported with its status, the first line of its body and the request id.
 - `GatewayTokenRefused` gives the reason the gateway sent with the refusal.

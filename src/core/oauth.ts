@@ -1,3 +1,4 @@
+import { stoppedInFront } from './answer-line.js';
 import { base64, utf8 } from './bytes.js';
 import {
   APIError,
@@ -125,6 +126,8 @@ function parseOrUndefined(res: HttpResponse): unknown {
 
 /** What an answer with no OAuth error said (see {@link answerLine}), and the ids that find it. */
 function answerOf(res: HttpResponse): string {
+  const stopped = stoppedInFront(res.status, res.headers);
+  if (stopped !== undefined) return `: ${stopped} (request id ${res.requestId})`;
   const ray = res.headers.get('cf-ray');
   const ids = [`request id ${res.requestId}`, ...(ray === null ? [] : [`cf-ray ${ray}`])];
   return `${res.line ? `: ${res.line}` : ''} (${ids.join(', ')})`;
