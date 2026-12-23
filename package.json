@@ -180,6 +180,7 @@
   "devDependencies": {
     "@ai-sdk/anthropic": "^4.0.72",
     "@ai-sdk/mcp": "^2.0.67",
+    "@ai-sdk/openai": "^4.0.72",
     "@ai-sdk/otel": "^1.0.128",
     "@arethetypeswrong/cli": "0.18.5",
     "@edge-runtime/vm": "5.0.0",
