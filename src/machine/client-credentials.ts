@@ -1,6 +1,7 @@
 import { SingleFlight } from '../core/cache.js';
 import { ConfigurationError } from '../core/errors.js';
-import { GRANT, requestToken, type ClientAuth, type TokenResponse } from '../core/oauth.js';
+import { SignInGate } from '../agents/attest-backoff.js';
+import { GRANT, sendTokenRequest, type ClientAuth, type TokenResponse } from '../core/oauth.js';
 import { coreOf, type AuthFI, type Core } from '../core/project.js';
 import { isSecret, type Secret } from '../core/secret.js';
 import { Gateway } from '../gateway/gateway.js';
@@ -45,6 +46,7 @@ export class ClientCredentials extends BaseTokenSource {
   readonly #flight = new SingleFlight<0, TokenResponse>();
   readonly #options: ClientCredentialsOptions;
   readonly #toGateway: boolean;
+  readonly #signIns: SignInGate;
   #gateway: Gateway | undefined;
   #forGateway: ClientCredentials | undefined;
   #forLlm: ClientCredentials | undefined;
@@ -54,7 +56,7 @@ export class ClientCredentials extends BaseTokenSource {
   constructor(
     af: AuthFI,
     options: ClientCredentialsOptions,
-    internal: { quiet?: boolean; gateway?: 'mcp' | 'llm' } = {},
+    internal: { quiet?: boolean; gateway?: 'mcp' | 'llm'; signIns?: SignInGate } = {},
   ) {
     const core = coreOf(af);
     super(core.fetch);
@@ -75,6 +77,8 @@ export class ClientCredentials extends BaseTokenSource {
       );
     }
     this.#options = options;
+    this.#signIns = internal.signIns ?? new SignInGate();
+    this.#signIns.attach(this);
     this.#toGateway = internal.gateway !== undefined;
     this.clientId = options.clientId;
     this.resource =
@@ -128,8 +132,14 @@ export class ClientCredentials extends BaseTokenSource {
    * the caller as `client-credentials`, and the calls carry no agent id.
    */
   gateway(): Gateway {
-    this.#forGateway ??= new ClientCredentials(this.#af, this.#options, { gateway: 'mcp' });
-    this.#forLlm ??= new ClientCredentials(this.#af, this.#options, { gateway: 'llm' });
+    this.#forGateway ??= new ClientCredentials(this.#af, this.#options, {
+      gateway: 'mcp',
+      signIns: this.#signIns,
+    });
+    this.#forLlm ??= new ClientCredentials(this.#af, this.#options, {
+      gateway: 'llm',
+      signIns: this.#signIns,
+    });
     this.#gateway ??= new Gateway(this.#core, this.#forGateway, undefined, {
       kind: 'client_credentials',
       llm: this.#forLlm,
@@ -151,9 +161,8 @@ export class ClientCredentials extends BaseTokenSource {
   /** The shared mint belongs to no caller, so it takes no caller's signal. */
   async #mint(): Promise<TokenResponse> {
     const meta = await this.#core.metadata();
-    return requestToken(
-      this.#core.transport,
-      {
+    return this.#signIns.request(this.resource, this.#core.clock, () =>
+      sendTokenRequest(this.#core.transport, {
         tokenEndpoint: meta.token_endpoint,
         params: {
           grant_type: GRANT.clientCredentials,
@@ -162,8 +171,7 @@ export class ClientCredentials extends BaseTokenSource {
         },
         auth: this.#auth,
         retry: 'safe',
-      },
-      () => this.#core.clock.now(),
+      }),
     );
   }
 

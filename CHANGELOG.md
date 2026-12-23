@@ -5,6 +5,13 @@ All notable changes to this package. It follows [Semantic Versioning](https://se
 
 ## Unreleased
 
+### Sign-in
+
+- A refused sign-in is held and thrown again without sending a request. A 401 or 403, or a stopped agent or
+  configuration, is asked again only slowly and says that a person has to act.
+- `Retry-After` on a token request is obeyed, up to the longest wait.
+- A trace export does not sign in again by itself: not after a refused sign-in, and not after a refused token.
+
 ### Added
 
 - **An instance starts a mandate**: `agent.mandate()`, `requestMandate()` and `withMandate()` work for an agent that signed

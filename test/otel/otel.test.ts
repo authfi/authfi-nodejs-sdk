@@ -85,20 +85,15 @@ describe('exporting steps to AuthFI', () => {
     expect(b).not.toBe(a);
   });
 
-  it('renews the token once when the endpoint refuses it, and says so when it still refuses', async () => {
+  it('does not sign in again when the endpoint refuses the token, and says so', async () => {
     const { agent, url, fake, as } = await setup();
     live = registerAuthFITelemetry({ source: agent, global: false, logger });
-    fake.on('POST', url, (_r, n) =>
-      n === 1 ? json({ error: 'invalid_token' }, 401) : proto(new Uint8Array()),
-    );
-    await step(live);
-    expect(fake.to(url)).toHaveLength(2);
-    expect(as.minted).toBe(2);
-    expect(logs.warn).toEqual([]);
     fake.on('POST', url, () => json({ error: 'invalid_token' }, 401));
     await step(live);
     expect(logs.warn.join('\n')).toContain('did not take the trace export');
-    expect(fake.to(url)).toHaveLength(4);
+    await step(live);
+    expect(fake.to(url)).toHaveLength(2);
+    expect(as.minted).toBe(1);
   });
 
   it('reports a failed export and the spans AuthFI did not keep', async () => {

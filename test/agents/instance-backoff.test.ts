@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { APIError, ConfigurationError, TransportError } from '../../src/core/errors.js';
+import { APIError, ConfigurationError, TransportError, type OAuthError } from '../../src/core/errors.js';
+import { Secret } from '../../src/core/secret.js';
+import { registerAuthFITelemetry } from '../../src/otel/index.js';
 import { InstanceAuth, type Evidence } from '../../src/agents/instance.js';
 import { AuthFI } from '../../src/core/project.js';
 import { AGENT, CONFIG, FakePlatform } from '../support/fake-platform.js';
 import { json, networkError, type Recorded } from '../support/fake-fetch.js';
 import { quiet } from '../support/platform-setup.js';
-import { TestClock, unsignedJwt } from '../support/issuer.js';
+import { API, ISSUER, TestClock, TestIssuer, unsignedJwt } from '../support/issuer.js';
 import type { AttestBackoff } from '../../src/agents/attest-backoff.js';
 
 const NO_JITTER: AttestBackoff = { random: () => 1 };
@@ -333,5 +335,135 @@ describe('an instance whose attestation is refused holds the refusal', () => {
     expect(() => make({ baseMs: 0 })).toThrow(ConfigurationError);
     expect(() => make({ baseMs: 10, maxMs: 5 })).toThrow(ConfigurationError);
     expect(() => make({ baseMs: 10, unavailableMaxMs: 5 })).toThrow(ConfigurationError);
+  });
+});
+
+describe('a refused token request is held', () => {
+  async function client(answer: () => Response) {
+    const t = await TestIssuer.create();
+    const clock = new TestClock();
+    let asked = 0;
+    t.fake.on('POST', `${ISSUER}/oauth/token`, () => {
+      asked += 1;
+      return answer();
+    });
+    const af = new AuthFI({ issuer: t.issuer, fetch: t.fake.fetch, clock, retries: 0, logger: quiet });
+    const m2m = af.clientCredentials({
+      clientId: 'app_m',
+      clientSecret: new Secret('s3cret'),
+      resource: API,
+      sendTo: ['https://api.example.com'],
+    });
+    const call = () =>
+      m2m.token().then(
+        () => undefined,
+        (e: unknown) => e as OAuthError,
+      );
+    return { af, clock, m2m, call, asked: () => asked };
+  }
+
+  it.each([
+    [401, 'invalid_client'],
+    [403, 'access_denied'],
+    [400, 'unauthorized_client'],
+  ])('asks only slowly after a %i %s, and says a person has to act', async (status, code) => {
+    const c = await client(() => json({ error: code }, status));
+    await c.call();
+    const held = await c.call();
+    expect(held).toMatchObject({ code, status });
+    expect(held!.message).toContain('a person has to act');
+    expect(c.asked()).toBe(1);
+    for (let i = 0; i < 100; i += 1) {
+      c.clock.advance(864_000);
+      await c.call();
+      await c.call();
+    }
+    expect(c.asked()).toBe(101);
+  });
+
+  it.each([
+    [429, '120', 120_000],
+    [503, '120', 120_000],
+    [429, '0', 1_000],
+  ])('obeys Retry-After on a %i (%s)', async (status, header, waitMs) => {
+    const c = await client(() => json({ error: 'slow_down' }, status, { 'retry-after': header }));
+    await c.call();
+    c.clock.advance(waitMs - 100);
+    await c.call();
+    expect(c.asked()).toBe(1);
+    c.clock.advance(200);
+    await c.call();
+    expect(c.asked()).toBe(2);
+  });
+
+  it('is not asked again by a trace export', async () => {
+    const c = await client(() => json({ error: 'invalid_client' }, 401));
+    const telemetry = registerAuthFITelemetry({ source: c.m2m, global: false, logger: quiet });
+    const gateway = c.m2m.gateway();
+    await gateway.fetch(gateway.otlpTracesUrl, { method: 'POST' }).catch(() => undefined);
+    for (let i = 0; i < 10; i += 1) {
+      c.clock.advance(3_600_000);
+      telemetry.tracer.startSpan('step').end();
+      await telemetry.forceFlush().catch(() => undefined);
+    }
+    expect(c.asked()).toBe(1);
+    await telemetry.shutdown().catch(() => undefined);
+  });
+
+  /** Refuses the token of the resources in `refused`, and counts the requests for each. */
+  async function exporting() {
+    const t = await TestIssuer.create();
+    const clock = new TestClock();
+    const refused = new Set<string>();
+    const asked: string[] = [];
+    t.fake.on('POST', `${ISSUER}/oauth/token`, (r) => {
+      const resource = new URLSearchParams(r.body).get('resource') ?? '';
+      asked.push(resource);
+      return refused.has(resource)
+        ? json({ error: 'access_denied' }, 403)
+        : json({ access_token: `at-${String(asked.length)}`, token_type: 'Bearer', expires_in: 36_000 });
+    });
+    let exported = 0;
+    t.fake.on('POST', `${ISSUER}/gateway/otlp/v1/traces`, () => {
+      exported += 1;
+      return new Response(new Uint8Array(), { headers: { 'content-type': 'application/x-protobuf' } });
+    });
+    const af = new AuthFI({ issuer: t.issuer, fetch: t.fake.fetch, clock, retries: 0, logger: quiet });
+    const m2m = af.clientCredentials({
+      clientId: 'app_m',
+      clientSecret: new Secret('s3cret'),
+      resource: API,
+      sendTo: ['https://api.example.com'],
+    });
+    const telemetry = registerAuthFITelemetry({ source: m2m, global: false, logger: quiet });
+    const step = async () => {
+      telemetry.tracer.startSpan('step').end();
+      await telemetry.forceFlush().catch(() => undefined);
+    };
+    return { clock, refused, asked, m2m, step, exported: () => exported };
+  }
+
+  it('leaves an export its held token when another resource is refused', async () => {
+    const c = await exporting();
+    await c.step();
+    c.refused.add(API);
+    await expect(c.m2m.token()).rejects.toMatchObject({ code: 'access_denied' });
+    const before = c.asked.length;
+    await c.step();
+    expect(c.exported()).toBe(2);
+    expect(c.asked).toHaveLength(before);
+  });
+
+  it('does not let an export sign in for its refused resource because another succeeded', async () => {
+    const c = await exporting();
+    const door = `${ISSUER}/gateway/mcp`;
+    c.refused.add(door);
+    await c.step();
+    await c.m2m.token();
+    c.clock.advance(3_600_000);
+    const before = c.asked.length;
+    await c.step();
+    expect(c.asked).toHaveLength(before);
+    expect(c.exported()).toBe(0);
   });
 });

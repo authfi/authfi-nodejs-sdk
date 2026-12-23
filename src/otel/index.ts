@@ -34,7 +34,8 @@ import {
   type SpanExporter,
   type SpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
-import { ConfigurationError, GatewayTokenRefused } from '../core/errors.js';
+import { whileExporting } from '../agents/attest-backoff.js';
+import { ConfigurationError } from '../core/errors.js';
 import { isValidRunId, newRunId } from '../core/ids.js';
 import { consoleLogger, type Logger } from '../core/logger.js';
 import type { Gateway } from '../gateway/gateway.js';
@@ -44,7 +45,7 @@ import { LangSmithProcessor, redactSpan } from './langsmith.js';
 /** A credential the exporter can use: anything with gateways, an `AgentAuth` or a `ClientCredentials`. */
 export interface TelemetrySource {
   gateway(): Gateway;
-  /** Used to renew the token once when the endpoint refuses it. */
+  /** Not called by the exporter. */
   token?(options?: { force?: boolean }): Promise<string>;
 }
 
@@ -133,15 +134,8 @@ export class AuthFISpanExporter implements SpanExporter {
       spans.map((s) => redactSpan(this.#capture ? s : withoutContent(s))),
     );
     if (body === undefined) return;
-    let res: Response;
-    try {
-      res = await this.#post(body);
-    } catch (error) {
-      // A token the endpoint refuses is renewed once; a second refusal is the answer.
-      if (!(error instanceof GatewayTokenRefused) || this.#source.token === undefined) throw error;
-      await this.#source.token({ force: true });
-      res = await this.#post(body);
-    }
+    // An export never signs in again by itself: it sends the token held, and after a refused token it fails.
+    const res = await whileExporting(this.#source, () => this.#post(body));
     if (res.status !== 200) {
       await res.body?.cancel();
       throw new Error(`AuthFI refused the trace export: HTTP ${String(res.status)}`);

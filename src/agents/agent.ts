@@ -36,6 +36,7 @@ import { contextOf, jsonOf, type HttpResponse } from '../core/transport.js';
 import { isAtOrUnder, originOf } from '../core/urls.js';
 import { decodeUnverified } from '../verify/verifier.js';
 import type { Signer } from './agent-key.js';
+import { SignInGate } from './attest-backoff.js';
 import { clientAssertion } from './assertion.js';
 import { DelegatedToken } from './delegated.js';
 import { Gateway, type CloudAccess } from '../gateway/gateway.js';
@@ -52,6 +53,7 @@ export interface InstanceSignIn {
     readonly meta: ServerMetadata;
     readonly resource: string | undefined;
     readonly signer: DPoPSigner;
+    readonly signIns: SignInGate;
     readonly signal?: AbortSignal | undefined;
   }): Promise<TokenResponse>;
   /**
@@ -226,6 +228,7 @@ export class AgentAuth extends BaseTokenSource {
   readonly #resource: string | undefined;
   readonly #skew: number;
   readonly #tokens = new Map<string, CachedToken>();
+  readonly #signIns = new SignInGate();
   readonly #flight = new SingleFlight<string, Minted>();
   readonly #agentConfig: CachedDocument<AgentConfiguration>;
   readonly #dpop: boolean;
@@ -260,6 +263,7 @@ export class AgentAuth extends BaseTokenSource {
     this.#skew = skew;
     this.#dpop = options.dpop !== false;
     this.#instance = options.instance;
+    this.#signIns.attach(this);
     this.#agentConfig = new CachedDocument(() => this.#loadAgentConfiguration(), core.clock);
   }
 
@@ -350,7 +354,7 @@ export class AgentAuth extends BaseTokenSource {
     if (this.#instance !== undefined) {
       // An instance's token is bound to its key for any resource: the attestation names the key.
       const signer = await this.#instanceKey();
-      const response = await this.#instance.mint({ meta, resource, signer });
+      const response = await this.#instance.mint({ meta, resource, signer, signIns: this.#signIns });
       return { response, bound: this.#boundBy(response, signer) };
     }
     const signer = await this.#keyFor(meta, resource);
@@ -358,16 +362,14 @@ export class AgentAuth extends BaseTokenSource {
       meta.token_endpoint_auth_methods_supported,
       meta.token_endpoint_auth_signing_alg_values_supported,
     );
-    const response = await requestToken(
-      this.#core.transport,
-      {
+    const response = await this.#signIns.request(resource, this.#core.clock, () =>
+      sendTokenRequest(this.#core.transport, {
         tokenEndpoint: meta.token_endpoint,
         params: { grant_type: GRANT.clientCredentials, resource },
         auth: this.#auth(),
         retry: 'safe',
         dpop: signer,
-      },
-      () => this.#core.clock.now(),
+      }),
     );
     return { response, bound: this.#boundBy(response, signer) };
   }
