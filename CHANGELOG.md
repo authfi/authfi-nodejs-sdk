@@ -1,17 +1,25 @@
 # Changelog
 
 All notable changes to this package. It follows [Semantic Versioning](https://semver.org): before
-1.0 a minor version may break, but only with an entry here and one minor version of deprecation.
+1.0 a minor version may break, with an entry here. From 1.0 a break also gets one minor version of deprecation.
 
-## Unreleased
+## 0.3.0 - 2026-12-24
+
+### Changed
+
+- `gateway.fetch` sends a token to its own gateway door only, and refuses any other URL before anything is sent.
+- **Breaking: the gateway's doors are under `/gateway`.** Tools are `<issuer>/gateway/mcp`, models `<issuer>/gateway/llm` (and `/gateway/llm/v1`),
+  the cloud secret redeem `<issuer>/gateway/mcp/cloud/credentials/{id}/secret` and the trace export `<issuer origin>/gateway/otlp/v1/traces`.
+  A token names the door's resource at that spelling (`resource=<issuer>/gateway/mcp`). A base URL you wrote by hand must follow.
 
 ### Added
 
+- **`gateway.realtimeUrl` and `gateway.realtimeHeaders()`** for the Realtime door's WebSocket: a key-bound token goes as `Authorization: DPoP` with a fresh proof (RFC 9449) for each connect, a Bearer token as Bearer.
 - **An instance starts a mandate**: `agent.mandate()`, `requestMandate()` and `withMandate()` work for an agent that signed
   in as an instance, with its own token as the actor.
 - A request stopped by the network in front of AuthFi says so, with the reference to quote.
-- `gateway.fetch` sends a token to its own gateway door only, and refuses any other URL before anything is sent.
-- An answer with no OAuth error is reported with its status, the first line of its body and the request id.
+- A token answer with no OAuth error is reported with its status, the request id and, for an error page, its first
+  line with everything the request sent taken out.
 - `GatewayTokenRefused` gives the reason the gateway sent with the refusal.
 
 - **A refused attestation is held, not asked again on every call**: after `config_not_approved` (or an observe-only
@@ -37,15 +45,7 @@ The first public release of `@authfi/sdk`. Install it from GitHub as the [README
 
 ### Also in this release
 
-#### Changed
-
-- **The gateway's doors are under `/gateway`.** Tools are `<issuer>/gateway/mcp`, models `<issuer>/gateway/llm` (and `/gateway/llm/v1`),
-  the cloud secret redeem `<issuer>/gateway/mcp/cloud/credentials/{id}/secret` and the trace export `<issuer origin>/gateway/otlp/v1/traces`.
-  A token names the door's resource at that spelling (`resource=<issuer>/gateway/mcp`). A base URL you wrote by hand must follow.
-
 #### Added
-
-- **`gateway.realtimeUrl` and `gateway.realtimeHeaders()`** for the Realtime door's WebSocket: a key-bound token goes as `Authorization: DPoP` with a fresh proof (RFC 9449) for each connect, a Bearer token as Bearer.
 
 - **`event.requestId`** on a webhook event: the id of the request that caused it, when the platform sent one.
   Several events can share it.

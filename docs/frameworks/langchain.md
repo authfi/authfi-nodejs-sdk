@@ -1,7 +1,7 @@
 # LangChain.js and LangGraph.js
 
 ```bash
-npm install --allow-git=root github:authfi/authfi-nodejs-sdk#505221a6316ee912a74538474ec2c5cbad91e805 @langchain/core @langchain/langgraph @langchain/mcp-adapters @langchain/anthropic
+npm install --allow-git=root github:authfi/authfi-nodejs-sdk#v0.3.0 @langchain/core @langchain/langgraph @langchain/mcp-adapters @langchain/anthropic
 ```
 
 ```ts
