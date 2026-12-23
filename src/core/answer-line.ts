@@ -75,7 +75,12 @@ export function answerLine(
 export function stoppedInFront(status: number, headers: Headers): string | undefined {
   const ray = headers.get('cf-ray');
   const [media = ''] = (headers.get('content-type') ?? '').split(';', 1);
-  if (status !== 403 || ray === null || headers.has('x-request-id') || media.trim().toLowerCase() !== 'text/html')
+  if (
+    status !== 403 ||
+    ray === null ||
+    headers.has('x-request-id') ||
+    media.trim().toLowerCase() !== 'text/html'
+  )
     return undefined;
   const words = 'the request was stopped in front of AuthFi, before it reached the service';
   // The reference comes from a header and goes into logs: quoted only when it looks like one.
