@@ -209,7 +209,7 @@ export function parseTokenResponse(res: HttpResponse, nowMs: number): TokenRespo
     });
   }
   const lifetime =
-    typeof expires_in === 'number' && expires_in > 0 ? expires_in : expiresInOf(access_token, nowMs);
+    typeof expires_in === 'number' ? Math.max(0, expires_in) : expiresInOf(access_token, nowMs);
   return {
     accessToken: new Secret(access_token),
     tokenType: typeof token_type === 'string' ? token_type : 'Bearer',

@@ -3,6 +3,7 @@ import {
   ConfigurationError,
   ConsentDenied,
   ConsentExpired,
+  isAuthFIError,
   DiscoveryError,
   NotSupportedError,
   OAuthError,
@@ -37,7 +38,7 @@ import { isAtOrUnder, originOf } from '../core/urls.js';
 import { decodeUnverified } from '../verify/verifier.js';
 import type { Signer } from './agent-key.js';
 import { clientAssertion } from './assertion.js';
-import { DelegatedToken } from './delegated.js';
+import { DelegatedToken, SUBJECT_SIGN_IN_ENDED } from './delegated.js';
 import { Gateway, type CloudAccess } from '../gateway/gateway.js';
 import { Mandate, MANDATE_DETAIL_TYPE, type MandatePending } from './mandate.js';
 import { observeOnlyRefusal } from './observe-only.js';
@@ -769,7 +770,9 @@ export class AgentAuth extends BaseTokenSource {
           dpop: signer,
         },
         () => this.#core.clock.now(),
-      );
+      ).catch((error: unknown) => {
+        throw signInEnded(error);
+      });
       return { response, bound: this.#boundBy(response, signer) };
     };
     const first = await exchangeOnce(options.signal);
@@ -1259,4 +1262,19 @@ export class AgentAuth extends BaseTokenSource {
   [Symbol.for('nodejs.util.inspect.custom')](): string {
     return this.toString();
   }
+}
+
+/**
+ * The exchange refusal that says the sign-in behind `subject_token` has ended (`EIDENTITY018`) as
+ * {@link ConsentExpired}. Every other `invalid_grant` may pass later with the same token.
+ */
+function signInEnded(error: unknown): unknown {
+  if (!isAuthFIError(error, 'OAuthError') || error.code !== 'invalid_grant') return error;
+  const said = error.description ?? '';
+  if (!said.startsWith(SUBJECT_SIGN_IN_ENDED)) return error;
+  return new ConsentExpired(
+    'invalid_grant',
+    `${said}. Once they have signed in again, call exchange() with their new token`,
+    { status: error.status, requestId: error.requestId, cause: error },
+  );
 }
