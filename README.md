@@ -9,8 +9,11 @@ one discovery and key cache, one logger and one set of typed errors.
 ## Install
 
 ```bash
-npm install @authfi/sdk
+npm install --allow-git=root github:authfi/authfi-nodejs-sdk#505221a6316ee912a74538474ec2c5cbad91e805
 ```
+
+Install from GitHub until the registry release. npm needs `git` and builds the package as it installs it. npm 12 fetches a git
+dependency only when allowed: keep `allow-git=root` in your project's `.npmrc` so that `npm ci` works too.
 
 A framework you use is an optional peer dependency: install it beside the SDK (for example `ai`, `@ai-sdk/anthropic` and
 `@ai-sdk/mcp` for the Vercel AI SDK).

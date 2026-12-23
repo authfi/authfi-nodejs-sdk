@@ -4,7 +4,7 @@ A job that calls an API as a machine client (OAuth client credentials).
 
 ```bash
 cp .env.example .env
-npm install @authfi/sdk
+npm install --allow-git=root github:authfi/authfi-nodejs-sdk#505221a6316ee912a74538474ec2c5cbad91e805
 node --env-file=.env --import tsx job.ts
 ```
 

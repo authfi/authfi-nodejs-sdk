@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Fails when a README, doc, example or source message tells people to install from a release tarball nothing
-// builds, or from a look-alike of the package name. The one install is `npm install @authfi/sdk`.
+// builds, from a look-alike of the package name, or by name from the registry. Until the registry release the one
+// install is `npm install github:authfi/authfi-nodejs-sdk#<commit>`.
 //
 //   node scripts/check-install-text.mjs [--root <dir>]
 
@@ -18,6 +19,8 @@ const SELF = new Set(['scripts/check-install-text.mjs', 'test/scripts/install-te
 // A package manager's add/install verb followed, on the same line, by a name that is almost @authfi/sdk.
 const LOOKALIKE =
   /\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|add)\b[^\n]*?(?<![@\w/-])(?:authfi-sdk|authfi\/sdk|@authfi-sdk\/\w+)/;
+// The package name itself, which npm would fetch from the registry.
+const REGISTRY = /\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|add)\b[^\n`]*?(?<![\w/-])@authfi\/sdk(?![\w/-])/;
 const TARBALL = /\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|add)\b[^\n]*(?:releases\/download|\.tgz)/;
 
 function* walk(dir) {
@@ -38,6 +41,10 @@ for (const path of walk(root)) {
     .forEach((line, i) => {
       if (LOOKALIKE.test(line))
         problems.push(`${rel}:${i + 1}: installs a package that is not @authfi/sdk: ${line.trim()}`);
+      else if (REGISTRY.test(line))
+        problems.push(
+          `${rel}:${i + 1}: installs from the registry before the registry release: ${line.trim()}`,
+        );
       else if (TARBALL.test(line))
         problems.push(`${rel}:${i + 1}: installs from a release tarball nothing builds: ${line.trim()}`);
     });

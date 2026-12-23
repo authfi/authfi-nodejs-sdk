@@ -6,10 +6,10 @@ to write instead.
 
 ## Install
 
-The package is TypeScript, built and published to npm. Replace the codeload tarball URL with the registry install:
+The package is TypeScript and is built as npm installs it from GitHub. Replace the codeload tarball URL with the git install:
 
 ```bash
-npm install @authfi/sdk
+npm install --allow-git=root github:authfi/authfi-nodejs-sdk#505221a6316ee912a74538474ec2c5cbad91e805
 ```
 
 ## Node.js
