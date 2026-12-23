@@ -7,6 +7,12 @@ All notable changes to this package. It follows [Semantic Versioning](https://se
 
 ### Added
 
+- **An instance starts a mandate**: `agent.mandate()`, `requestMandate()` and `withMandate()` work for an agent that signed
+  in as an instance, with its own token as the actor.
+- `gateway.fetch` sends a token to its own gateway door only, and refuses any other URL before anything is sent.
+- An answer with no OAuth error is reported with its status, the first line of its body and the request id.
+- `GatewayTokenRefused` gives the reason the gateway sent with the refusal.
+
 - **A refused attestation is held, not asked again on every call**: after `config_not_approved` (or an observe-only
   refusal) an `InstanceAuth` raises the same error at once, with no request, until a wait ends: 5 s, doubling with
   jitter, to 300 s. A 5xx, a network failure or another refusal waits up to 30 s; a 429 waits its `Retry-After`

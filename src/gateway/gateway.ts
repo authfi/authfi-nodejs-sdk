@@ -5,6 +5,7 @@ import {
   NotSupportedError,
   TransportError,
 } from '../core/errors.js';
+import { redact } from '../core/logger.js';
 import { isValidRequestId, isValidRunId, newRunId, requestId as newRequestId } from '../core/ids.js';
 import { apiErrorOf, dataOf } from '../core/oauth.js';
 import type { DPoPSigner } from '../core/dpop.js';
@@ -222,6 +223,12 @@ export type CloudCredentialOutcome =
   | { readonly kind: 'issued'; readonly handle: CloudHandle }
   | { readonly kind: 'approval_required'; readonly approvalId: string };
 
+/** The reason a `WWW-Authenticate` challenge gives (`error_description`), when it gives one. */
+function challengeReason(challenge: string | null): string | undefined {
+  const reason = /error_description="([^"]{1,200})"/.exec(challenge ?? '')?.[1];
+  return reason === undefined || reason === '' ? undefined : redact(reason);
+}
+
 function textOf(result: ToolResult): string {
   return (result.content ?? [])
     .map((p) =>
@@ -411,11 +418,20 @@ export class Gateway {
     return `${this.llmUrl}/v1/realtime`;
   }
 
-  /** The credential for the door `url` is at: the LLM door's own, or the MCP one. Never the other door's. */
+  /** The credential for the door `url` is at: the LLM door's own, or the MCP one (which traces take too). No other URL. */
   #sourceFor(url: string): TokenSource {
     const u = new URL(url);
     const at = `${u.origin}${u.pathname}`;
-    if (at !== this.llmUrl && !at.startsWith(`${this.llmUrl}/`)) return this.#source;
+    const under = (door: string): boolean => at === door || at.startsWith(`${door}/`);
+    // Each token goes to its own door only. An encoded slash could name another path at the server.
+    const plain = !/%2f|%5c/i.test(u.pathname);
+    if (!plain || !under(this.llmUrl)) {
+      if (plain && (under(this.mcpUrl) || under(`${new URL(this.mcpUrl).origin}/gateway/otlp`)))
+        return this.#source;
+      throw new ConfigurationError(
+        `${url} is not a gateway address: this credential goes to ${this.mcpUrl} and ${this.llmUrl} only`,
+      );
+    }
     if (this.#llm === undefined) {
       throw new ConfigurationError(
         `${url} is on the LLM door, which takes a token minted for ${this.llmUrl}, and this credential has only the ` +
@@ -550,9 +566,10 @@ export class Gateway {
     const answeredRun = res.headers.get(RUN_HEADER);
     if (answeredRun !== null && answeredRun !== '') this.#serverRunId = answeredRun;
     if (res.status === 401) {
+      const reason = challengeReason(res.headers.get('www-authenticate'));
       await res.body?.cancel();
       throw new GatewayTokenRefused(
-        'the gateway refused the token: it is missing, expired, revoked or for another audience',
+        `the gateway refused the token: ${reason ?? 'it is missing, expired, revoked or for another audience'}`,
         {
           status: 401,
           requestId: res.headers.get('x-request-id') ?? headers.get('x-request-id') ?? undefined,

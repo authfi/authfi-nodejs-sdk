@@ -424,8 +424,8 @@ class Attestor implements InstanceSignIn {
  * call it. The attestation is renewed before it expires.
  *
  * It can ask a person (CIBA, an approval request) and act for one by token exchange: those calls carry the
- * instance's token and a proof by its key, never an assertion. Starting a mandate still authenticates with an
- * agent key and is refused here with the fix. An instance admitted only to be observed (`observe`) is
+ * instance's token and a proof by its key, never an assertion; a mandate is started the same way.
+ * An instance admitted only to be observed (`observe`) is
  * refused by the platform on every call that asks a person.
  */
 export class InstanceAuth extends AgentAuth {

@@ -207,7 +207,7 @@ describe('connect() signs in as an instance on a bound workload', () => {
     await expect((await connect(env, options)).token()).rejects.toThrow(/answered no nonce/);
   });
 
-  it('acts for a person by token exchange, bound to the instance key, but still not by mandate', async () => {
+  it('acts for a person by token exchange, bound to the instance key, but holds a mandate under it', async () => {
     const { env, options, p, clock } = await setup();
     const agent = (await connect(env, options)) as InstanceAuth;
     const now = Math.floor(clock.now() / 1000);
@@ -215,10 +215,9 @@ describe('connect() signs in as an instance on a bound workload', () => {
     const subject = new Secret(await p.t.sign({ sub: 'usr_9', exp: now + 3600 }, { nowSeconds: now }));
     const delegated = await agent.exchange(subject);
     expect(delegated.dpop?.thumbprint).toBe(agent.dpop!.thumbprint);
-    await expect(agent.requestMandate('support.refund', { subjectToken: subject })).rejects.toMatchObject({
-      name: 'NotSupportedError',
-      feature: 'instance_assertion',
-    });
+    const mandate = await agent.mandate('support.refund', { subjectToken: subject });
+    expect(mandate.dpop?.thumbprint).toBe(agent.dpop!.thumbprint);
+    expect(p.refusals).toEqual([]);
     expect(String(agent)).toBe(`InstanceAuth(${AGENT})`);
   });
 });

@@ -40,7 +40,6 @@ import { clientAssertion } from './assertion.js';
 import { DelegatedToken } from './delegated.js';
 import { Gateway, type CloudAccess } from '../gateway/gateway.js';
 import { Mandate, MANDATE_DETAIL_TYPE, type MandatePending } from './mandate.js';
-import { noAssertion } from './no-assertion.js';
 import { observeOnlyRefusal } from './observe-only.js';
 import { refuseNested, runInMandate } from './scope.js';
 
@@ -777,9 +776,19 @@ export class AgentAuth extends BaseTokenSource {
     return this.#delegated('exchange', first.response, sendTo, exchangeOnce, first.bound);
   }
 
-  /** Refuses a call that signs with the agent's key when this is an instance, which has none. */
-  #needsKey(): void {
-    if (this.#instance !== undefined) throw noAssertion();
+  /**
+   * Who starts a mandate. An instance is named by its own gateway token, bound to the instance key that will hold
+   * the mandate; an agent with a key signs an assertion per attempt.
+   */
+  async #actorOf(
+    signal: AbortSignal | undefined,
+  ): Promise<{ actor_token?: string; actor_token_type: string }> {
+    if (this.#instance === undefined) return { actor_token_type: JWT_TOKEN_TYPE };
+    const resource = this.#resource === undefined ? undefined : `${this.#af.issuer}/gateway/mcp`;
+    return {
+      actor_token_type: ACCESS_TOKEN_TYPE,
+      actor_token: await this.token({ resource, signal }),
+    };
   }
 
   /** The key that holds a mandate: this process's, or a refusal naming why none can. */
@@ -816,7 +825,6 @@ export class AgentAuth extends BaseTokenSource {
     },
   ): Promise<Mandate | MandatePending> {
     refuseNested();
-    this.#needsKey();
     if (typeof template !== 'string' || template.trim() === '')
       throw new ConfigurationError("template is required: it is the mandate's name, such as support.refund");
     const { subjectToken } = options;
@@ -853,23 +861,27 @@ export class AgentAuth extends BaseTokenSource {
         grant_type: GRANT.tokenExchange,
         subject_token: subject.reveal(),
         subject_token_type: ACCESS_TOKEN_TYPE,
-        actor_token_type: JWT_TOKEN_TYPE,
+        ...(await this.#actorOf(options.signal)),
         authorization_details: details,
       },
       retry: 'unsafe',
       signal: options.signal,
       dpop: signer,
-      // The actor token is the agent's own signed assertion, new for every attempt, naming the key that
-      // will hold the mandate; there is no client authentication beside it.
-      attempt: async () => ({
-        params: {
-          actor_token: (
-            await clientAssertion(this.#signer, this.agentId, meta.token_endpoint, this.#core.clock, {
-              jkt: signer.thumbprint,
-            })
-          ).reveal(),
-        },
-      }),
+      // There is no client authentication beside the actor token. A key agent's actor is an assertion, new for
+      // every attempt; a proof is new for every attempt in both cases.
+      ...(this.#instance !== undefined
+        ? {}
+        : {
+            attempt: async () => ({
+              params: {
+                actor_token: (
+                  await clientAssertion(this.#signer, this.agentId, meta.token_endpoint, this.#core.clock, {
+                    jkt: signer.thumbprint,
+                  })
+                ).reveal(),
+              },
+            }),
+          }),
     });
     const pending = pendingMandateOf(res);
     if (pending !== undefined) {

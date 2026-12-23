@@ -123,6 +123,13 @@ function parseOrUndefined(res: HttpResponse): unknown {
   }
 }
 
+/** What an answer with no OAuth error said (see {@link answerLine}), and the ids that find it. */
+function answerOf(res: HttpResponse): string {
+  const ray = res.headers.get('cf-ray');
+  const ids = [`request id ${res.requestId}`, ...(ray === null ? [] : [`cf-ray ${ray}`])];
+  return `${res.line ? `: ${res.line}` : ''} (${ids.join(', ')})`;
+}
+
 /**
  * The typed error for an OAuth endpoint's refusal (RFC 6749 §5.2). `insufficient_user_authentication`
  * becomes {@link StepUpRequired} (its `acr` is never parsed out of the description), and 503 or
@@ -135,7 +142,7 @@ export function oauthErrorOf(res: HttpResponse, extra: ErrorContext = {}): OAuth
   if (env === undefined) {
     return new APIError(
       res.status >= 500 ? 'server_error' : 'response_invalid',
-      `the endpoint answered HTTP ${String(res.status)} with no OAuth error`,
+      `the endpoint answered HTTP ${String(res.status)} with no OAuth error${answerOf(res)}`,
       context,
     );
   }
