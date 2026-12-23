@@ -1,3 +1,4 @@
+import { answerLine } from './answer-line.js';
 import type { Clock } from './clock.js';
 import { fromUtf8 } from './bytes.js';
 import { asksForNonce, type DPoPSigner } from './dpop.js';
@@ -97,6 +98,8 @@ export interface HttpResponse {
   readonly runId: string | undefined;
   /** A header this request sent whose absence the answer shows (see {@link Transport}). */
   readonly droppedHeader: string | undefined;
+  /** An error answer's first line with what was sent taken out (see `answerLine`). */
+  readonly line?: string;
 }
 
 /** Transport settings. */
@@ -339,7 +342,7 @@ export class Transport {
         attempt--;
         continue;
       }
-      return this.#finish(req, res, bytes, id, headers);
+      return this.#finish(req, res, bytes, id, headers, body);
     }
   }
 
@@ -397,7 +400,14 @@ export class Transport {
     return this.#settings.clock.monotonic() + wait >= deadline ? undefined : wait;
   }
 
-  #finish(req: HttpRequest, res: Response, body: Uint8Array, id: string, sent: Headers): HttpResponse {
+  #finish(
+    req: HttpRequest,
+    res: Response,
+    body: Uint8Array,
+    id: string,
+    sent: Headers,
+    sentBody: RequestBody | undefined,
+  ): HttpResponse {
     const answer: HttpResponse = {
       status: res.status,
       headers: res.headers,
@@ -407,6 +417,7 @@ export class Transport {
       platformRequestId: res.headers.get('authfi-request-id') ?? undefined,
       runId: res.headers.get('authfi-run-id') ?? undefined,
       droppedHeader: this.#dropped(req, res, body, sent),
+      line: answerLine(res.status, body, sent, sentBody),
     };
     this.#deprecation(req.url, res.headers);
     return answer;

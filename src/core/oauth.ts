@@ -1,4 +1,3 @@
-import { redact } from './logger.js';
 import { base64, utf8 } from './bytes.js';
 import {
   APIError,
@@ -124,13 +123,11 @@ function parseOrUndefined(res: HttpResponse): unknown {
   }
 }
 
-/** What an answer with no OAuth error said: its first line, redacted, and the ids that find it. */
+/** What an answer with no OAuth error said (see {@link answerLine}), and the ids that find it. */
 function answerOf(res: HttpResponse): string {
-  const [first = ''] = redact(new TextDecoder().decode(res.body.slice(0, 1024))).split('\n', 1);
-  const line = first.trim().slice(0, 200);
   const ray = res.headers.get('cf-ray');
   const ids = [`request id ${res.requestId}`, ...(ray === null ? [] : [`cf-ray ${ray}`])];
-  return `${line === '' ? '' : `: ${line}`} (${ids.join(', ')})`;
+  return `${res.line ? `: ${res.line}` : ''} (${ids.join(', ')})`;
 }
 
 /**
