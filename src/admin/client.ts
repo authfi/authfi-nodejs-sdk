@@ -15,13 +15,14 @@ import { Users } from './users.js';
  * and a refusal arrives as an `APIError` carrying the status (401, 402, 403) and the platform's code.
  *
  * A machine app needs two things set up in AuthFI first:
- * 1. `authfi-console` is in the app's allowed audiences, and the token is requested with
- *    `resource: 'authfi-console'` (and `sendTo` the project's origin).
- * 2. `app:<client_id>` holds a role with `manage:organizations` / `manage:users` (and `manage:roles`
- *    for roles and bindings).
+ * 1. `<issuer>/apis` is in the app's allowed audiences, and the token is requested with that `resource`
+ *    (and `sendTo` the project's origin).
+ * 2. `app:<client_id>` holds a role with `manage:organizations` / `manage:users` (`read:policy` to read
+ *    roles, permissions and bindings, `manage:roles` to create a role).
  *
  * Calls only a person can make stay refused for a machine app: accepting an invitation (pass the
- * invitee's own token in a `Secret`) and the join-request calls.
+ * invitee's own token in a `Secret`), the join-request calls, creating a permission, setting a role's
+ * permissions and assigning or revoking a role binding.
  *
  * @example
  * import { AuthFI, Secret } from '@authfi/sdk';
@@ -30,7 +31,7 @@ import { Users } from './users.js';
  * const af = new AuthFI({ issuer: 'https://acme.authfi.io' });
  * const m2m = af.clientCredentials({
  *   clientId: 'app_…', clientSecret: new Secret(process.env.AUTHFI_CLIENT_SECRET!),
- *   resource: 'authfi-console', sendTo: [af.apiOrigin],
+ *   resource: `${af.issuer}/apis`, sendTo: [af.apiOrigin],
  * });
  * const admin = new AdminClient(af, m2m);
  * const org = await admin.organizations.create({ slug: 'initech', displayName: 'Initech' });

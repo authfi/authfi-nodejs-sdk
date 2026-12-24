@@ -569,24 +569,25 @@ platform gates each call on a permission (`manage:organizations`, `manage:users`
 
 A machine app needs two things set up in AuthFI before its first admin call works:
 
-1. **The console is an allowed audience.** `authfi-console` is in the app's allowed audiences, and the
-   token is requested with `resource=authfi-console` (the `resource` option below). A token without it
-   is for the app itself, and the admin API refuses it.
+1. **The project's API is an allowed audience.** `<issuer>/apis` (for `https://acme.authfi.io`, that is
+   `https://acme.authfi.io/apis`) is in the app's allowed audiences, and the token is requested with it as `resource`
+   (the option below). A token without it is for the app itself, and the admin API refuses it.
 2. **The app holds a role that allows the call.** The principal `app:<client_id>` holds a role with
-   `manage:organizations` and/or `manage:users` (and `manage:roles` for roles and bindings).
+   `manage:organizations` and/or `manage:users` (`read:policy` to read roles, permissions and bindings, `manage:roles`
+   to create a role).
 
-Calls only a person can make stay refused for a machine app whatever its role: see the end of this
-section.
+A machine app cannot create permissions, set a role's permissions, or assign or revoke role bindings, and calls only a
+person can make stay refused for it whatever its role: see the end of this section.
 
 ```ts
 import { AdminClient } from '@authfi/sdk/admin';
 
-// resource: the token's audience is the console API; sendTo: the project's own origin, the only
+// resource: the token's audience is the project's API; sendTo: the project's own origin, the only
 // place this token may go.
 const m2m = af.clientCredentials({
   clientId,
   clientSecret: new Secret(process.env.AUTHFI_CLIENT_SECRET!),
-  resource: 'authfi-console',
+  resource: `${af.issuer}/apis`,
   sendTo: [af.apiOrigin],
 });
 const admin = new AdminClient(af, m2m);
@@ -598,7 +599,6 @@ const invite = await admin.organizations.invitations.create(org.id, { email: 'ad
 for await (const user of admin.users.all({ query: 'ada' })) console.log(user.id, user.status);
 
 const role = await admin.roles.create({ name: 'billing' });
-await admin.bindings.assign({ subject: 'user:usr_1', roleId: role.id });
 ```
 
 Lists return a `Page` (`items`, `nextCursor`, `hasMore`) and have an `all()` that walks the pages.
@@ -607,7 +607,8 @@ Two things to know:
 - **Organization roles are not PDP roles.** `members.add(orgId, { userId, role })` sets the person's
   role inside that organization; `admin.bindings` grants tenant-wide roles.
 - **Some calls need a person.** Accepting an invitation (`invitations.accept`, with the invitee's own
-  token in a `Secret`) and the join-request calls are refused for a machine client. Asking to join
+  token in a `Secret`), the join-request calls, `permissions.create`, `roles.setPermissions`, `bindings.assign` and
+  `bindings.revoke` are refused for a machine client. Asking to join
   happens at sign-up and is not in the public API.
 
 ## Examples
