@@ -563,42 +563,43 @@ drop repeats, never to decide what to trust. `toleranceSeconds` narrows or widen
 
 `@authfi/sdk/admin` is the project's administration API: organizations (members, invitations, join
 requests), users, roles, permissions and role bindings. The credential decides what is allowed: the
-platform gates each call on a permission (`manage:organizations`, `manage:users`, `manage:roles`,
-`read:policy`) and on the project's plan, and a refusal is an `APIError` with `status` (401, 402,
+platform gates each call on a permission (`read:users`, `manage:users`, `manage:orgs`, `read:policy`,
+`manage:roles`) and on the project's plan, and a refusal is an `APIError` with `status` (401, 402,
 403) and `code`.
 
 A machine app needs two things set up in AuthFI before its first admin call works:
 
-1. **The console is an allowed audience.** `authfi-console` is in the app's allowed audiences, and the
-   token is requested with `resource=authfi-console` (the `resource` option below). A token without it
-   is for the app itself, and the admin API refuses it.
-2. **The app holds a role that allows the call.** The principal `app:<client_id>` holds a role with
-   `manage:organizations` and/or `manage:users` (and `manage:roles` for roles and bindings).
+1. **The project's API is an allowed audience.** `<issuer>/apis` (for `https://acme.authfi.io`, that is
+   `https://acme.authfi.io/apis`) is in the app's allowed audiences, and the token is requested with it as `resource`
+   (the option below). A token without it is for the app itself, and the admin API refuses it.
+2. **The app holds a role that allows the call.** The principal `app:<client_id>` holds a role with the permissions of
+   its calls: `read:users` to read users and organizations, `manage:users` to create and update users, `manage:orgs` to
+   change organizations and add or invite members, `read:policy` to read roles, permissions and bindings, `manage:roles`
+   to create a role or a permission. Setting a user's `attributes`, on create or update, also takes
+   `manage:user_attributes`.
 
-Calls only a person can make stay refused for a machine app whatever its role: see the end of this
-section.
+Some calls need a signed-in admin and are refused for a machine app whatever its role: see the end of this section.
 
 ```ts
 import { AdminClient } from '@authfi/sdk/admin';
 
-// resource: the token's audience is the console API; sendTo: the project's own origin, the only
+// resource: the token's audience is the project's API; sendTo: the project's own origin, the only
 // place this token may go.
 const m2m = af.clientCredentials({
   clientId,
   clientSecret: new Secret(process.env.AUTHFI_CLIENT_SECRET!),
-  resource: 'authfi-console',
+  resource: `${af.issuer}/apis`,
   sendTo: [af.apiOrigin],
 });
 const admin = new AdminClient(af, m2m);
 
 const org = await admin.organizations.create({ slug: 'initech', displayName: 'Initech' });
-const invite = await admin.organizations.invitations.create(org.id, { email: 'ada@initech.example', role: 'admin' });
+const invite = await admin.organizations.invitations.create(org.id, { email: 'ada@initech.example' });
 // The platform does not email it: send invite.token.reveal() to the invitee.
 
 for await (const user of admin.users.all({ query: 'ada' })) console.log(user.id, user.status);
 
 const role = await admin.roles.create({ name: 'billing' });
-await admin.bindings.assign({ subject: 'user:usr_1', roleId: role.id });
 ```
 
 Lists return a `Page` (`items`, `nextCursor`, `hasMore`) and have an `all()` that walks the pages.
@@ -606,9 +607,11 @@ Two things to know:
 
 - **Organization roles are not PDP roles.** `members.add(orgId, { userId, role })` sets the person's
   role inside that organization; `admin.bindings` grants tenant-wide roles.
-- **Some calls need a person.** Accepting an invitation (`invitations.accept`, with the invitee's own
-  token in a `Secret`) and the join-request calls are refused for a machine client. Asking to join
-  happens at sign-up and is not in the public API.
+- **Some calls need a signed-in person.** A machine app is refused `users.delete`, `users.update` with a `status`,
+  `organizations.delete`, `organizations.domains`, `members.remove`, `members.add` and `invitations.create` with a role other than `member`,
+  `roles.setPermissions`, `bindings.assign`, `bindings.revoke` and the join-request calls: use a signed-in admin's
+  token in a `Secret`. `invitations.accept` takes the invitee's own token. Asking to join happens at sign-up and is not
+  in the public API.
 
 ## Examples
 

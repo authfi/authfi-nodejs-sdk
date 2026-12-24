@@ -11,17 +11,21 @@ import { Users } from './users.js';
  * bindings, on `<origin>/apis/regional/v1`.
  *
  * The credential decides what is allowed, not the SDK: the platform gates each call on a permission
- * (`manage:organizations`, `manage:users`, `manage:roles`, `read:policy`...) and on the project's plan,
+ * (`read:users`, `manage:users`, `manage:orgs`, `read:policy`, `manage:roles`...) and on the project's plan,
  * and a refusal arrives as an `APIError` carrying the status (401, 402, 403) and the platform's code.
  *
  * A machine app needs two things set up in AuthFI first:
- * 1. `authfi-console` is in the app's allowed audiences, and the token is requested with
- *    `resource: 'authfi-console'` (and `sendTo` the project's origin).
- * 2. `app:<client_id>` holds a role with `manage:organizations` / `manage:users` (and `manage:roles`
- *    for roles and bindings).
+ * 1. `<issuer>/apis` is in the app's allowed audiences, and the token is requested with that `resource`
+ *    (and `sendTo` the project's origin).
+ * 2. `app:<client_id>` holds a role with the permissions of its calls: `read:users` to read users and
+ *    organizations, `manage:users`, `manage:orgs`, `read:policy` to read roles, permissions and bindings,
+ *    `manage:roles` to create a role or a permission. Setting a user's `attributes` also takes
+ *    `manage:user_attributes`.
  *
- * Calls only a person can make stay refused for a machine app: accepting an invitation (pass the
- * invitee's own token in a `Secret`) and the join-request calls.
+ * Some calls need a signed-in admin and are refused for a machine app: deleting a user or an organization,
+ * changing a user's status, reading an organization's domains, removing a member, adding or inviting a member with a role other than `member`,
+ * setting a role's permissions, assigning or revoking a role binding and the join-request calls. Accepting
+ * an invitation takes the invitee's own token in a `Secret`.
  *
  * @example
  * import { AuthFI, Secret } from '@authfi/sdk';
@@ -30,11 +34,11 @@ import { Users } from './users.js';
  * const af = new AuthFI({ issuer: 'https://acme.authfi.io' });
  * const m2m = af.clientCredentials({
  *   clientId: 'app_…', clientSecret: new Secret(process.env.AUTHFI_CLIENT_SECRET!),
- *   resource: 'authfi-console', sendTo: [af.apiOrigin],
+ *   resource: `${af.issuer}/apis`, sendTo: [af.apiOrigin],
  * });
  * const admin = new AdminClient(af, m2m);
  * const org = await admin.organizations.create({ slug: 'initech', displayName: 'Initech' });
- * const invite = await admin.organizations.invitations.create(org.id, { email: 'ada@initech.example', role: 'admin' });
+ * const invite = await admin.organizations.invitations.create(org.id, { email: 'ada@initech.example' });
  */
 export class AdminClient {
   readonly organizations: Organizations;
