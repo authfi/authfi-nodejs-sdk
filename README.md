@@ -575,7 +575,8 @@ A machine app needs two things set up in AuthFI before its first admin call work
 2. **The app holds a role that allows the call.** The principal `app:<client_id>` holds a role with the permissions of
    its calls: `read:users` to read users and organizations, `manage:users` to create and update users, `manage:orgs` to
    change organizations and add or invite members, `read:policy` to read roles, permissions and bindings, `manage:roles`
-   to create a role or a permission.
+   to create a role or a permission. Setting a user's `attributes`, on create or update, also takes
+   `manage:user_attributes`.
 
 Some calls need a signed-in admin and are refused for a machine app whatever its role: see the end of this section.
 
@@ -607,7 +608,7 @@ Two things to know:
 - **Organization roles are not PDP roles.** `members.add(orgId, { userId, role })` sets the person's
   role inside that organization; `admin.bindings` grants tenant-wide roles.
 - **Some calls need a signed-in person.** A machine app is refused `users.delete`, `users.update` with a `status`,
-  `organizations.delete`, `members.remove`, `members.add` and `invitations.create` with a role other than `member`,
+  `organizations.delete`, `organizations.domains`, `members.remove`, `members.add` and `invitations.create` with a role other than `member`,
   `roles.setPermissions`, `bindings.assign`, `bindings.revoke` and the join-request calls: use a signed-in admin's
   token in a `Secret`. `invitations.accept` takes the invitee's own token. Asking to join happens at sign-up and is not
   in the public API.

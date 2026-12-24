@@ -19,10 +19,11 @@ import { Users } from './users.js';
  *    (and `sendTo` the project's origin).
  * 2. `app:<client_id>` holds a role with the permissions of its calls: `read:users` to read users and
  *    organizations, `manage:users`, `manage:orgs`, `read:policy` to read roles, permissions and bindings,
- *    `manage:roles` to create a role or a permission.
+ *    `manage:roles` to create a role or a permission. Setting a user's `attributes` also takes
+ *    `manage:user_attributes`.
  *
  * Some calls need a signed-in admin and are refused for a machine app: deleting a user or an organization,
- * changing a user's status, removing a member, adding or inviting a member with a role other than `member`,
+ * changing a user's status, reading an organization's domains, removing a member, adding or inviting a member with a role other than `member`,
  * setting a role's permissions, assigning or revoking a role binding and the join-request calls. Accepting
  * an invitation takes the invitee's own token in a `Secret`.
  *
