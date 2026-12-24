@@ -307,7 +307,7 @@ export class OrganizationJoinRequests {
 
 /**
  * Organizations: `admin.organizations`. Needs the project's plan to include organizations and the
- * credential to hold `read:organizations` / `manage:organizations`.
+ * credential to hold `read:users` to read and `manage:orgs` to change them.
  */
 export class Organizations {
   readonly members: OrganizationMembers;

@@ -8,8 +8,8 @@ All notable changes to this package. It follows [Semantic Versioning](https://se
 ### Changed
 
 - **The admin client's machine setup uses the project's API audience**: allow `<issuer>/apis` on the app and request the
-  token with ``resource: `${af.issuer}/apis` ``. A machine app reads roles, permissions and bindings and creates roles; it
-  does not create permissions, set a role's permissions, or assign or revoke bindings.
+  token with ``resource: `${af.issuer}/apis` ``. A machine app reads roles, permissions and bindings and creates roles and
+  permissions; it does not set a role's permissions, or assign or revoke bindings.
 
 ### Added
 
