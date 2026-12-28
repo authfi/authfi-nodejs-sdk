@@ -1,4 +1,10 @@
-import { AuthFIError, ConfigurationError, DiscoveryError, TransportError } from '../core/errors.js';
+import {
+  AuthFIError,
+  ConfigurationError,
+  DiscoveryError,
+  isAuthFIError,
+  TransportError,
+} from '../core/errors.js';
 import type { Clock } from '../core/clock.js';
 
 /** The wait between attestation attempts after a failure: exponential, jittered, capped. */
@@ -31,6 +37,22 @@ const advised = new WeakMap<AuthFIError, number>();
 export function noteRetryAfter<E extends AuthFIError>(error: E, ms: number | undefined): E {
   if (ms !== undefined) advised.set(error, ms);
   return error;
+}
+
+const usedEvidence = new WeakSet<Error>();
+
+/** The error for evidence that works once, was used, and has not been replaced yet. */
+export function evidenceUsed(message: string): ConfigurationError {
+  const error = new ConfigurationError(message);
+  usedEvidence.add(error);
+  return error;
+}
+
+/** Whether a token not yet expired serves after `error`: the platform could not answer, which refuses nobody. */
+export function tokenStillServes(error: unknown): boolean {
+  if (!isAuthFIError(error)) return false;
+  if (usedEvidence.has(error)) return true;
+  return error.status === undefined ? error instanceof TransportError : error.status >= 500;
 }
 
 /** What kind of failure `error` is, or `undefined` when nothing answered and it is not worth holding (a local error). */
@@ -109,6 +131,8 @@ export class AttestHold {
    */
   failed(error: unknown, clock: Clock, ticket = 0, sent = false): void {
     if ((error as { held?: unknown } | undefined)?.held === true) return;
+    // The last answer was a refusal, and it stands.
+    if (this.#error !== undefined && !tokenStillServes(this.#error)) usedEvidence.delete(error as Error);
     const now = clock.monotonic();
     const kind = classify(error);
     const asked = ticket !== 0 && ticket === this.#round;

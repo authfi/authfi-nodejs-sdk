@@ -38,6 +38,7 @@ import { isAtOrUnder, originOf } from '../core/urls.js';
 import { decodeUnverified } from '../verify/verifier.js';
 import type { Signer } from './agent-key.js';
 import { clientAssertion } from './assertion.js';
+import { tokenStillServes } from './attest-backoff.js';
 import { DelegatedToken, SUBJECT_SIGN_IN_ENDED } from './delegated.js';
 import { Gateway, type CloudAccess } from '../gateway/gateway.js';
 import { Mandate, MANDATE_DETAIL_TYPE, type MandatePending } from './mandate.js';
@@ -136,12 +137,6 @@ export interface Approval {
 interface AgentConfiguration {
   readonly requestApproval: string;
   readonly approval: string;
-}
-
-/** Whether the platform could not be reached or could not decide, which refuses nobody. */
-function couldNotAnswer(error: unknown): boolean {
-  if (!isAuthFIError(error)) return false;
-  return error.status === undefined ? error instanceof TransportError : error.status >= 500;
 }
 
 interface CachedToken {
@@ -318,7 +313,7 @@ export class AgentAuth extends BaseTokenSource {
       if (
         options.force !== true &&
         cached !== undefined &&
-        couldNotAnswer(error) &&
+        tokenStillServes(error) &&
         this.#core.clock.now() < cached.response.expiresAt
       ) {
         return cached;
