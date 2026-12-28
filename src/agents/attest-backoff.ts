@@ -70,7 +70,8 @@ export class AttestHold {
   #failures = 0;
   #until = 0;
   #error: AuthFIError | undefined;
-  #asking = false;
+  /** Moves with every wait given and every attempt let through after a refusal. */
+  #round = 0;
 
   constructor(options: AttestBackoff = {}) {
     this.#base = options.baseMs ?? 5_000;
@@ -86,32 +87,33 @@ export class AttestHold {
 
   /**
    * Throws the held refusal while the wait lasts; returns when an attempt is allowed. After a refusal one caller is
-   * let through, and the others hold until its answer, `unavailableMaxMs` at most.
+   * let through, and the others hold until its answer, `unavailableMaxMs` at most. The caller gives the attempt's
+   * ticket back to {@link failed}.
    */
-  check(clock: Clock): void {
+  check(clock: Clock): number {
     const error = this.#error;
-    if (error === undefined) return;
+    if (error === undefined) return 0;
     const remaining = this.#until - clock.monotonic();
     if (remaining <= 0) {
       this.#until = clock.monotonic() + this.#unavailableMax;
-      this.#asking = true;
-      return;
+      this.#round += 1;
+      return this.#round;
     }
     throw heldCopy(error, remaining, clock.now() + remaining);
   }
 
   /**
-   * Starts or extends the wait after `error`; one already held changes nothing. An error nothing answered starts no
-   * wait. When it ends the one attempt let through after a refusal, the next attempt waits `baseMs`.
+   * Starts or extends the wait after `error`; one already held changes nothing. A local error starts no wait. When it
+   * ends the one attempt let through after a refusal, the next one waits `baseMs` if that attempt had `sent` a request,
+   * and may ask at once if not.
    */
-  failed(error: unknown, clock: Clock): void {
+  failed(error: unknown, clock: Clock, ticket = 0, sent = false): void {
     if ((error as { held?: unknown } | undefined)?.held === true) return;
     const now = clock.monotonic();
     const kind = classify(error);
-    const asked = this.#asking;
-    this.#asking = false;
+    const asked = ticket !== 0 && ticket === this.#round;
     if (kind === undefined) {
-      if (asked) this.#until = now + this.#delay(1, this.#base);
+      if (asked) this.#until = sent ? now + this.#delay(1, this.#base) : now;
       return;
     }
     // Sent before another caller's refusal, which already started the wait.
@@ -119,8 +121,9 @@ export class AttestHold {
     this.#failures += 1;
     let wait = this.#delay(this.#failures, kind === 'transient' ? this.#unavailableMax : this.#max);
     const told = advised.get(error as AuthFIError);
-    if (kind === 'rate_limited' && told !== undefined) wait = Math.max(wait, Math.min(told, this.#max));
+    if (told !== undefined) wait = Math.max(wait, Math.min(told, this.#max));
     this.#until = now + wait;
+    this.#round += 1;
     this.#error = error as AuthFIError;
   }
 
@@ -134,8 +137,18 @@ export class AttestHold {
     this.#failures = 0;
     this.#until = 0;
     this.#error = undefined;
-    this.#asking = false;
   }
+}
+
+/** The number of each object that is its own identity. */
+const identities = new WeakMap<object, number>();
+let lastIdentity = 0;
+
+/** A name no other object of this process has. */
+export function identityOf(thing: object): number {
+  let known = identities.get(thing);
+  if (known === undefined) identities.set(thing, (known = ++lastIdentity));
+  return known;
 }
 
 const holds = new WeakMap<Clock, Map<string, AttestHold>>();

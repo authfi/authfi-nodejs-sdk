@@ -138,6 +138,12 @@ interface AgentConfiguration {
   readonly approval: string;
 }
 
+/** Whether the platform could not be reached or could not decide, which refuses nobody. */
+function couldNotAnswer(error: unknown): boolean {
+  if (!isAuthFIError(error)) return false;
+  return error.status === undefined ? error instanceof TransportError : error.status >= 500;
+}
+
 interface CachedToken {
   readonly response: TokenResponse;
   readonly renewAt: number;
@@ -304,7 +310,22 @@ export class AgentAuth extends BaseTokenSource {
     const now = this.#core.clock.now();
     const cached = this.#tokens.get(key);
     if (options.force !== true && cached !== undefined && now < cached.renewAt) return cached;
-    const { response, bound } = await this.#flight.run(key, () => this.#mint(resource), options.signal);
+    let minted: Minted;
+    try {
+      minted = await this.#flight.run(key, () => this.#mint(resource), options.signal);
+    } catch (error) {
+      // While the platform cannot answer, a token that has not expired serves; never after a refusal.
+      if (
+        options.force !== true &&
+        cached !== undefined &&
+        couldNotAnswer(error) &&
+        this.#core.clock.now() < cached.response.expiresAt
+      ) {
+        return cached;
+      }
+      throw error;
+    }
+    const { response, bound } = minted;
     const entry = { response, bound, renewAt: response.expiresAt - this.#skew };
     this.#tokens.set(key, entry);
     return entry;
