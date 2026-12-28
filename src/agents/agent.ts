@@ -38,6 +38,7 @@ import { isAtOrUnder, originOf } from '../core/urls.js';
 import { decodeUnverified } from '../verify/verifier.js';
 import type { Signer } from './agent-key.js';
 import { clientAssertion } from './assertion.js';
+import { tokenStillServes } from './attest-backoff.js';
 import { DelegatedToken, SUBJECT_SIGN_IN_ENDED } from './delegated.js';
 import { Gateway, type CloudAccess } from '../gateway/gateway.js';
 import { Mandate, MANDATE_DETAIL_TYPE, type MandatePending } from './mandate.js';
@@ -304,7 +305,22 @@ export class AgentAuth extends BaseTokenSource {
     const now = this.#core.clock.now();
     const cached = this.#tokens.get(key);
     if (options.force !== true && cached !== undefined && now < cached.renewAt) return cached;
-    const { response, bound } = await this.#flight.run(key, () => this.#mint(resource), options.signal);
+    let minted: Minted;
+    try {
+      minted = await this.#flight.run(key, () => this.#mint(resource), options.signal);
+    } catch (error) {
+      // While the platform cannot answer, a token that has not expired serves; never after a refusal.
+      if (
+        options.force !== true &&
+        cached !== undefined &&
+        tokenStillServes(error) &&
+        this.#core.clock.now() < cached.response.expiresAt
+      ) {
+        return cached;
+      }
+      throw error;
+    }
+    const { response, bound } = minted;
     const entry = { response, bound, renewAt: response.expiresAt - this.#skew };
     this.#tokens.set(key, entry);
     return entry;

@@ -11,7 +11,7 @@ import { calculateJwkThumbprint, exportJWK, exportPKCS8 } from 'jose';
 import { open, readFile, stat } from 'node:fs/promises';
 import { AgentKey, generatePair, type AgentAlgorithm } from '../agents/agent-key.js';
 import type { AgentAuth } from '../agents/agent.js';
-import type { AttestBackoff } from '../agents/attest-backoff.js';
+import { evidenceUsed, type AttestBackoff } from '../agents/attest-backoff.js';
 import { deviceSignature, InstanceAuth, type Configuration, type Evidence } from '../agents/instance.js';
 import { ConfigurationError } from '../core/errors.js';
 import { consoleLogger, warnOnce } from '../core/logger.js';
@@ -190,6 +190,7 @@ function kubernetesEvidence(path: string): Evidence {
   let last: string | undefined;
   return {
     kind: 'k8s',
+    source: path,
     async token({ issuer }) {
       let token: string;
       try {
@@ -212,7 +213,7 @@ function kubernetesEvidence(path: string): Evidence {
         );
       }
       if (token === last) {
-        throw new ConfigurationError(
+        throw evidenceUsed(
           `the service-account token in ${path} has not rotated since it was used, and it works once. Project it with expirationSeconds: 600 so the kubelet renews it every 8 minutes.`,
         );
       }
@@ -226,6 +227,7 @@ function kubernetesEvidence(path: string): Evidence {
 function deviceEvidence(path: string, kid: string | undefined): Evidence {
   return {
     kind: 'device',
+    source: `${path}#${kid ?? ''}`,
     async token(request) {
       let device: AgentKey;
       try {

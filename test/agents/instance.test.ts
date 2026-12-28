@@ -10,6 +10,7 @@ import { InstanceAuth } from '../../src/agents/instance.js';
 import { AuthFI } from '../../src/core/project.js';
 import { connect, findEvidence, generateAgentKeyFile, instanceFromEnv } from '../../src/node/index.js';
 import { AGENT, CONFIG, FakePlatform } from '../support/fake-platform.js';
+import { json } from '../support/fake-fetch.js';
 import { call, quiet } from '../support/platform-setup.js';
 import { TestClock, unsignedJwt } from '../support/issuer.js';
 
@@ -118,6 +119,30 @@ describe('connect() signs in as an instance on a bound workload', () => {
     await agent.token({ force: true });
     expect(p.attestations).toBe(2);
   });
+
+  it.each([
+    [503, true],
+    [401, false],
+  ] as const)(
+    'a token not rotated yet hides the valid one only after a refusal (%i)',
+    async (status, served) => {
+      const { env, options, p, clock, file } = await setup();
+      const agent = await connect(env, options);
+      const token = await agent.token();
+      clock.advance(900_000 - 30_000);
+      await writeFile(file, sa(p.origin));
+      p.t.fake.on('POST', `${p.origin}/apis/regional/v1/ai/agents/attest`, () =>
+        json({ error: 'no' }, status),
+      );
+      if (served) expect(await agent.token()).toBe(token);
+      else await expect(agent.token()).rejects.toThrow();
+      clock.advance(6_000); // the wait is over and the file still holds the token that attempt used
+      if (served) expect(await agent.token()).toBe(token);
+      else await expect(agent.token()).rejects.toThrow(/has not rotated/);
+      clock.advance(30_000);
+      await expect(agent.token()).rejects.toThrow(/has not rotated/);
+    },
+  );
 
   it('is refused by the platform for a service-account token it saw before, and says where the reason is', async () => {
     const { env, options, p, file } = await setup();
@@ -563,7 +588,7 @@ describe('an instance admitted only to be observed', () => {
   });
 
   it('says what to do when no window is open', async () => {
-    const { env, options, p } = await setup();
+    const { env, options, p, clock } = await setup();
     const observing = { ...NO_CONFIG(env), AUTHFI_CONFIG_OBSERVE: '1' };
     const failed = await (await connect(observing, options)).token().catch((e: unknown) => e as Error);
     expect(p.refusals.at(-1)).toContain('config_not_approved');
@@ -584,6 +609,7 @@ describe('an instance admitted only to be observed', () => {
       `${p.origin}/apis/regional/v1/ai/agents/attest`,
       () => new Response(JSON.stringify({ error: 'config_not_approved' }), { status: 403 }),
     );
+    clock.advance(6_000); // the first refusal is held for every credential of the agent
     const named = await (await connect(observing, options)).token().catch((e: unknown) => e as Error);
     expect(named).toMatchObject({ code: 'config_not_approved' });
     expect((named as Error).message).toContain('observation window');

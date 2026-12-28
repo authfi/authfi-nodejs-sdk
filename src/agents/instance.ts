@@ -15,13 +15,24 @@ import { contextOf, jsonOf, retryAfterMs, type HttpResponse } from '../core/tran
 import { decodeUnverified } from '../verify/verifier.js';
 import { AgentAuth, type InstanceSignIn } from './agent.js';
 import type { AgentAlgorithm, Signer } from './agent-key.js';
-import { AttestHold, noteRetryAfter, type AttestBackoff } from './attest-backoff.js';
+import {
+  identityOf,
+  noteRetryAfter,
+  sharedHold,
+  type AttestBackoff,
+  type AttestHold,
+} from './attest-backoff.js';
 import { noAssertion } from './no-assertion.js';
 
 /** Where an instance of the agent runs, and how it proves it: the Attester's evidence (RFC 9334). */
 export interface Evidence {
   /** `k8s` (a projected service-account token) or `device` (a bound device key). */
   readonly kind: 'k8s' | 'device';
+  /**
+   * Where the evidence comes from, such as its file. Credentials with evidence from the same source share the wait after
+   * a refusal; without a source, only credentials given this same object do.
+   */
+  readonly source?: string | undefined;
   /**
    * The evidence token for one attestation. `nonce` is the platform's challenge, `thumbprint` the instance
    * key's: a device key signs over both, so a captured signature cannot be spent for another key.
@@ -195,9 +206,10 @@ export interface InstanceOptions {
   /** Attest again this long before the attestation expires (default 60 000 ms). */
   readonly refreshSkewMs?: number | undefined;
   /**
-   * The wait between attestation attempts after a failure. A refusal that needs a person (the configuration
-   * is not approved) is held and raised again without a request until the wait ends: 5 s, doubling, jittered,
-   * to 300 s; a 5xx or network failure waits up to 30 s; a 429 waits its `Retry-After`. A success clears it.
+   * The wait between attestation attempts after a failure. A refusal is held and raised again without a request
+   * until the wait ends: 5 s, doubling, jittered, to 300 s after a 401 or a 429; a 5xx or network failure waits up to
+   * 30 s; a longer `Retry-After` is followed. A success clears it. Every credential this process makes for the
+   * same agent, evidence and configuration shares the wait.
    */
   readonly attestBackoff?: AttestBackoff | undefined;
 }
@@ -244,7 +256,20 @@ class Attestor implements InstanceSignIn {
     this.#options = options;
     this.#skew = options.refreshSkewMs ?? 60_000;
     this.#config = config;
-    this.#hold = new AttestHold(options.attestBackoff);
+    const { agentId, evidence, imageDigest, attestBackoff } = options;
+    this.#hold = sharedHold(
+      this.#core.clock,
+      [
+        af.issuer,
+        agentId,
+        evidence.kind,
+        evidence.source ?? identityOf(evidence),
+        config.version,
+        config.digest,
+        imageDigest,
+      ],
+      attestBackoff,
+    );
   }
 
   get instanceId(): string | undefined {
@@ -259,15 +284,15 @@ class Attestor implements InstanceSignIn {
       return held;
     }
     if (this.#flight !== undefined) return withSignal(this.#flight, signal);
-    this.#hold.check(core.clock);
-    const flight = this.#attestOnce(signer, AbortSignal.timeout(ATTEST_TIMEOUT_MS))
+    const attempt = { ticket: this.#hold.check(core.clock), sent: false };
+    const flight = this.#attestOnce(signer, attempt, AbortSignal.timeout(ATTEST_TIMEOUT_MS))
       .then(
         (attestation) => {
           this.#hold.succeeded();
           return attestation;
         },
         (error: unknown) => {
-          this.#hold.failed(error, core.clock, this.#options.observe === true);
+          this.#hold.failed(error, core.clock, attempt.ticket, attempt.sent);
           throw error;
         },
       )
@@ -278,7 +303,11 @@ class Attestor implements InstanceSignIn {
     return withSignal(flight, signal);
   }
 
-  async #attestOnce(signer: DPoPSigner, signal?: AbortSignal): Promise<Attestation> {
+  async #attestOnce(
+    signer: DPoPSigner,
+    attempt: { sent: boolean },
+    signal?: AbortSignal,
+  ): Promise<Attestation> {
     const core = this.#core;
     const now = core.clock.now();
     const origin = await core.apiOrigin(signal);
@@ -291,6 +320,7 @@ class Attestor implements InstanceSignIn {
       headers: { 'content-type': 'application/json' },
       body: '{}',
     });
+    attempt.sent = true;
     if (challenge.status !== 200) throw this.#refused(challenge);
     const nonce = (jsonOf(challenge) as { nonce?: unknown } | undefined)?.nonce;
     if (typeof nonce !== 'string' || nonce === '')
@@ -318,11 +348,11 @@ class Attestor implements InstanceSignIn {
       issuer: this.#issuer,
     });
     const url = `${origin}${ATTEST_PATH}`;
-    // Sent once: the evidence works once, so a retry after it may have arrived would be refused.
+    // Sent once: the evidence works once, and after a refusal, a 429 included, the instance holds before it asks again.
     const res = await core.transport.send({
       method: 'POST',
       url,
-      retry: 'unsafe',
+      retry: 'once',
       signal,
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({

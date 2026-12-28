@@ -63,10 +63,11 @@ function answer(scenario: Scenario): Response | Promise<Response> {
 const TABLE: Record<RetryClass, Record<Scenario, boolean>> = {
   safe: { refused: true, reset: true, '429': true, '503-retry-after': true, '503': true, '502': true },
   unsafe: { refused: false, reset: false, '429': true, '503-retry-after': true, '503': false, '502': false },
+  once: { refused: false, reset: false, '429': false, '503-retry-after': false, '503': false, '502': false },
 };
 
 describe('the retry table', () => {
-  for (const retry of ['safe', 'unsafe'] as const) {
+  for (const retry of ['safe', 'unsafe', 'once'] as const) {
     for (const scenario of Object.keys(TABLE[retry]) as Scenario[]) {
       const retried = TABLE[retry][scenario];
       it(`${retried ? 'retries' : 'does not retry'} a ${retry} request on ${scenario}`, async () => {

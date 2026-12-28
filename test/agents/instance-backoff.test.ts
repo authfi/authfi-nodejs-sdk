@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { APIError, ConfigurationError, TransportError } from '../../src/core/errors.js';
 import { InstanceAuth, type Evidence } from '../../src/agents/instance.js';
+import { AttestHold } from '../../src/agents/attest-backoff.js';
 import { AuthFI } from '../../src/core/project.js';
 import { AGENT, CONFIG, FakePlatform } from '../support/fake-platform.js';
 import { json, networkError, type Recorded } from '../support/fake-fetch.js';
@@ -17,6 +18,7 @@ type Answer = (r: Recorded) => Response | Promise<Response>;
 function freshEvidence(audience: string): Evidence {
   return {
     kind: 'k8s',
+    source: '/var/run/token',
     token: () =>
       Promise.resolve(
         unsignedJwt(
@@ -36,16 +38,21 @@ async function setup(backoff: AttestBackoff = NO_JITTER, observe = false) {
   let answer: Answer | undefined;
   p.t.fake.on('POST', attestUrl, (r) => (answer === undefined ? real(r) : answer(r)));
   const af = new AuthFI({ issuer: p.issuer, fetch: p.fetch, clock, retries: 0, logger: quiet });
-  const agent = new InstanceAuth(af, {
-    agentId: AGENT,
-    evidence: freshEvidence(p.origin),
-    ...(observe ? { observe: true } : { config: CONFIG }),
-    attestBackoff: backoff,
-  });
+  const make = (project: AuthFI): InstanceAuth =>
+    new InstanceAuth(project, {
+      agentId: AGENT,
+      evidence: freshEvidence(p.origin),
+      ...(observe ? { observe: true } : { config: CONFIG }),
+      attestBackoff: backoff,
+    });
+  const agent = make(af);
   return {
     clock,
     p,
     agent,
+    /** Another credential of the same agent, as a program that connects again makes. */
+    connect: (retries = 0) =>
+      make(new AuthFI({ issuer: p.issuer, fetch: p.fetch, clock, retries, logger: quiet })),
     attempts: () => p.t.fake.to(attestUrl).length,
     answer: (next: Answer | undefined) => {
       answer = next;
@@ -288,15 +295,152 @@ describe('an instance whose attestation is refused holds the refusal', () => {
     expect(attempts()).toBe(count + 1);
   });
 
-  it('holds a 429 with Retry-After 0 for at least a second', async () => {
+  it('sends a 429 once, and a short Retry-After does not shorten the growing wait', async () => {
+    const { connect, answer, attempts, clock } = await setup();
+    const agent = connect(2);
+    answer(refuse('slow_down', 429, { 'retry-after': '0' }));
+    for (const [wait, total] of [
+      [5_000, 1],
+      [10_000, 2],
+      [20_000, 3],
+      [40_000, 4],
+    ] as const) {
+      await rejected(agent.token());
+      expect(attempts()).toBe(total);
+      clock.advance(wait - 100);
+      await askMany(agent, 5);
+      expect(attempts()).toBe(total);
+      clock.advance(200);
+    }
+  });
+
+  it('holds the opaque 401 with the long cap', async () => {
     const { agent, answer, attempts, clock } = await setup();
-    answer(refuse('rate_limited', 429, { 'retry-after': '0' }));
+    answer(refuse('unauthorized', 401));
+    for (let i = 0; i < 8; i += 1) {
+      clock.advance(400_000);
+      await rejected(agent.token());
+    }
+    const count = attempts();
+    clock.advance(299_000);
+    await askMany(agent, 5);
+    expect(attempts()).toBe(count);
+    clock.advance(1_100);
     await rejected(agent.token());
-    await askMany(agent, 20);
+    expect(attempts()).toBe(count + 1);
+  });
+
+  it('keeps the wait when the program connects again', async () => {
+    const { connect, answer, attempts, clock } = await setup();
+    answer(refuse('unauthorized', 401));
+    for (let elapsed = 0; elapsed < 3_600_000; elapsed += 20_000) {
+      await rejected(connect().token());
+      clock.advance(20_000);
+    }
+    // 5, 10, 20, ... 300 s, each rounded up to the program's own 20 s.
+    expect(attempts()).toBeLessThanOrEqual(18);
+  });
+
+  it('sends one request for all credentials of an agent when the wait ends', async () => {
+    const { connect, answer, attempts, clock } = await setup();
+    answer(refuse('unauthorized', 401));
+    const agents = Array.from({ length: 20 }, () => connect());
+    for (const agent of agents) await rejected(agent.token());
+    expect(attempts()).toBe(1);
+    clock.advance(5_100);
+    await Promise.all(agents.map((agent) => rejected(agent.token())));
+    expect(attempts()).toBe(2);
+    answer(undefined);
+    clock.advance(10_100);
+    await agents[0]!.token();
+    await agents[1]!.token();
+  });
+
+  it('follows a longer Retry-After on a 503', async () => {
+    const { agent, answer, attempts, clock } = await setup();
+    answer(refuse('temporarily_unavailable', 503, { 'retry-after': '120' }));
+    await rejected(agent.token());
+    clock.advance(119_000);
+    await askMany(agent, 5);
     expect(attempts()).toBe(1);
     clock.advance(1_100);
     await rejected(agent.token());
     expect(attempts()).toBe(2);
+  });
+
+  it('shares no wait between evidences that name no source', async () => {
+    const { p, clock, answer, attempts } = await setup();
+    const credential = (evidence: Evidence): InstanceAuth =>
+      new InstanceAuth(new AuthFI({ issuer: p.issuer, fetch: p.fetch, clock, retries: 0, logger: quiet }), {
+        agentId: AGENT,
+        evidence,
+        config: CONFIG,
+        attestBackoff: NO_JITTER,
+      });
+    const unnamed = (): Evidence => ({ ...freshEvidence(p.origin), source: undefined });
+    const one = unnamed();
+    answer(refuse('unauthorized', 401));
+    await rejected(credential(one).token());
+    await rejected(credential(one).token());
+    expect(attempts()).toBe(1);
+    await rejected(credential(unnamed()).token());
+    expect(attempts()).toBe(2);
+  });
+
+  it('starts no wait when a caller gives up, and a success it did not see clears the wait', async () => {
+    const { connect, answer, attempts, clock } = await setup();
+    const [first, second] = [connect(), connect()];
+    answer(refuse('unauthorized', 401));
+    await rejected(first.token());
+    clock.advance(5_100);
+    answer(undefined);
+    const stop = new AbortController();
+    const asked = first.token({ signal: stop.signal });
+    stop.abort(new Error('the caller gave up'));
+    await expect(asked).rejects.toThrow('the caller gave up');
+    await first.token();
+    await second.token();
+    expect(attempts()).toBe(3);
+  });
+
+  it.each([
+    ['temporarily_unavailable', 503, true],
+    ['unauthorized', 401, false],
+  ] as const)(
+    'does not hide a valid token behind a %s given to another credential, unless it is a refusal',
+    async (code, status, served) => {
+      const { connect, answer, attempts, clock } = await setup();
+      const [has, other] = [connect(), connect()];
+      const token = await has.token();
+      clock.advance(900_000 - 30_000);
+      answer(refuse(code, status, { 'retry-after': '120' }));
+      await rejected(other.token());
+      if (served) {
+        expect(await has.token()).toBe(token);
+        await rejected(has.token({ force: true }));
+      } else {
+        await rejected(has.token());
+      }
+      expect(attempts()).toBe(2);
+      clock.advance(31_000);
+      await rejected(has.token());
+    },
+  );
+
+  it('lets the next caller ask at once after an attempt that sent nothing', () => {
+    const clock = new TestClock();
+    const hold = new AttestHold(NO_JITTER);
+    const refusal = new APIError('unauthorized', 'refused', { status: 401 });
+    hold.failed(refusal, clock);
+    clock.advance(5_000);
+    const ticket = hold.check(clock);
+    expect(() => hold.check(clock)).toThrow(APIError);
+    hold.failed(new Error('no key'), clock, ticket);
+    const next = hold.check(clock);
+    hold.failed(refusal, clock, next, true);
+    hold.failed(new Error('late'), clock, ticket); // an attempt that is over says nothing about a later one
+    clock.advance(9_900);
+    expect(() => hold.check(clock)).toThrow(APIError);
   });
 
   it('does not hold a local error', async () => {
