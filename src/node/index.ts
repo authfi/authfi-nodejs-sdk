@@ -190,6 +190,7 @@ function kubernetesEvidence(path: string): Evidence {
   let last: string | undefined;
   return {
     kind: 'k8s',
+    source: path,
     async token({ issuer }) {
       let token: string;
       try {
@@ -226,6 +227,7 @@ function kubernetesEvidence(path: string): Evidence {
 function deviceEvidence(path: string, kid: string | undefined): Evidence {
   return {
     kind: 'device',
+    source: `${path}#${kid ?? ''}`,
     async token(request) {
       let device: AgentKey;
       try {

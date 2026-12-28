@@ -563,7 +563,7 @@ describe('an instance admitted only to be observed', () => {
   });
 
   it('says what to do when no window is open', async () => {
-    const { env, options, p } = await setup();
+    const { env, options, p, clock } = await setup();
     const observing = { ...NO_CONFIG(env), AUTHFI_CONFIG_OBSERVE: '1' };
     const failed = await (await connect(observing, options)).token().catch((e: unknown) => e as Error);
     expect(p.refusals.at(-1)).toContain('config_not_approved');
@@ -584,6 +584,7 @@ describe('an instance admitted only to be observed', () => {
       `${p.origin}/apis/regional/v1/ai/agents/attest`,
       () => new Response(JSON.stringify({ error: 'config_not_approved' }), { status: 403 }),
     );
+    clock.advance(6_000); // the first refusal is held for every credential of the agent
     const named = await (await connect(observing, options)).token().catch((e: unknown) => e as Error);
     expect(named).toMatchObject({ code: 'config_not_approved' });
     expect((named as Error).message).toContain('observation window');

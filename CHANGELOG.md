@@ -7,6 +7,8 @@ All notable changes to this package. It follows [Semantic Versioning](https://se
 
 ### Changed
 
+- **An instance refused at sign-in waits longer each time**, up to 5 minutes, also after a 401 and a 429. Every
+  credential the process makes for the same agent shares the wait, so connecting again keeps it.
 - **The admin client's machine setup uses the project's API audience**: allow `<issuer>/apis` on the app and request the
   token with ``resource: `${af.issuer}/apis` ``. A machine app reads roles, permissions and bindings and creates roles and
   permissions; it does not set a role's permissions, or assign or revoke bindings.

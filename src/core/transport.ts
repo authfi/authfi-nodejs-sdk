@@ -19,8 +19,9 @@ import { originOf, requireSecureScheme } from './urls.js';
  *   raises the same error for a refused connection and for a failure after the body left, so a
  *   network error is never retried; only 429, and 503 with `Retry-After`, which the platform answers
  *   before doing anything.
+ * - `once`: any answer is final here, because the caller has its own wait. Never retried.
  */
-export type RetryClass = 'safe' | 'unsafe';
+export type RetryClass = 'safe' | 'unsafe' | 'once';
 
 /** The minimal OpenTelemetry API the transport uses to propagate the active trace. */
 export interface OpenTelemetryApi {
@@ -174,6 +175,7 @@ export function retryAfterMs(headers: Headers, now: number): number | undefined 
 }
 
 function statusRetryable(status: number, retry: RetryClass, headers: Headers): boolean {
+  if (retry === 'once') return false;
   if (status === 429) return true;
   if (retry === 'safe') return status === 502 || status === 503 || status === 504;
   return status === 503 && headers.get('retry-after') !== null;
