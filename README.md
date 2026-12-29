@@ -578,7 +578,7 @@ A machine app needs two things set up in AuthFI before its first admin call work
    to create a role or a permission. Setting a user's `attributes`, on create or update, also takes
    `manage:user_attributes`.
 
-Some calls need a signed-in admin and are refused for a machine app whatever its role: see the end of this section.
+Some calls are made in the console, and some take a person's own token: see the end of this section.
 
 ```ts
 import { AdminClient } from '@authfi/sdk/admin';
@@ -607,11 +607,13 @@ Two things to know:
 
 - **Organization roles are not PDP roles.** `members.add(orgId, { userId, role })` sets the person's
   role inside that organization; `admin.bindings` grants tenant-wide roles.
-- **Some calls need a signed-in person.** A machine app is refused `users.delete`, `users.update` with a `status`,
-  `organizations.delete`, `organizations.domains`, `members.remove`, `members.add` and `invitations.create` with a role other than `member`,
-  `roles.setPermissions`, `bindings.assign`, `bindings.revoke` and the join-request calls: use a signed-in admin's
-  token in a `Secret`. `invitations.accept` takes the invitee's own token. Asking to join happens at sign-up and is not
-  in the public API.
+- **These are made in the console:** deleting a user or changing its `status`, deleting an organization, adding or
+  inviting a member with a role other than `member`, approving a join request, setting a role's permissions, and
+  assigning or revoking a role binding.
+- **These take a person's own token in a `Secret`:** `invitations.accept` (the invitee), `joinRequests.mine` and
+  `joinRequests.withdraw` (the person who asked), and, for an owner or admin of that organization,
+  `organizations.domains`, `members.list`, `members.add` with the role `member`, `members.remove`, `joinRequests.list`
+  and `joinRequests.decline`. Asking to join happens at sign-up and is not in the public API.
 
 ## Examples
 
