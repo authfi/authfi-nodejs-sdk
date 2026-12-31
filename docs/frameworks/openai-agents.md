@@ -1,7 +1,7 @@
 # OpenAI Agents SDK
 
 ```bash
-npm install --allow-git=root github:authfi/authfi-nodejs-sdk#505221a6316ee912a74538474ec2c5cbad91e805 @openai/agents
+npm install --allow-git=root github:authfi/authfi-nodejs-sdk#v0.3.0 @openai/agents
 ```
 
 ```ts

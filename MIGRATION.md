@@ -9,7 +9,7 @@ to write instead.
 The package is TypeScript and is built as npm installs it from GitHub. Replace the codeload tarball URL with the git install:
 
 ```bash
-npm install --allow-git=root github:authfi/authfi-nodejs-sdk#505221a6316ee912a74538474ec2c5cbad91e805
+npm install --allow-git=root github:authfi/authfi-nodejs-sdk#v0.3.0
 ```
 
 ## Node.js

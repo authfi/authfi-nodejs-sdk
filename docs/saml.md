@@ -5,7 +5,7 @@ is the service-provider side: it reads the project's metadata, sends the browser
 returned assertion into the same user model the OpenID Connect sign-in gives.
 
 ```bash
-npm install --allow-git=root github:authfi/authfi-nodejs-sdk#505221a6316ee912a74538474ec2c5cbad91e805 @node-saml/node-saml @xmldom/xmldom
+npm install --allow-git=root github:authfi/authfi-nodejs-sdk#v0.3.0 @node-saml/node-saml @xmldom/xmldom
 ```
 
 Both are optional peers of the SDK; install them only for SAML. Register the app in your project first: its

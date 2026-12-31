@@ -15,7 +15,7 @@ Your project's address is its issuer, for example `https://acme.authfi.io`. Ever
 ## 1. Install (1 minute)
 
 ```bash
-npm install --allow-git=root github:authfi/authfi-nodejs-sdk#505221a6316ee912a74538474ec2c5cbad91e805 ai @ai-sdk/anthropic @ai-sdk/mcp
+npm install --allow-git=root github:authfi/authfi-nodejs-sdk#v0.3.0 ai @ai-sdk/anthropic @ai-sdk/mcp
 ```
 
 Node.js 22.12 or later. The framework packages are optional peers of `@authfi/sdk`: install the ones you use.

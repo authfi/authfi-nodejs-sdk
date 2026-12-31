@@ -1,7 +1,7 @@
 # Express: protect an API
 
 ```bash
-npm install --allow-git=root github:authfi/authfi-nodejs-sdk#505221a6316ee912a74538474ec2c5cbad91e805 express
+npm install --allow-git=root github:authfi/authfi-nodejs-sdk#v0.3.0 express
 ```
 
 ```ts

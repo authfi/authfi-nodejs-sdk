@@ -9,7 +9,7 @@ one discovery and key cache, one logger and one set of typed errors.
 ## Install
 
 ```bash
-npm install --allow-git=root github:authfi/authfi-nodejs-sdk#505221a6316ee912a74538474ec2c5cbad91e805
+npm install --allow-git=root github:authfi/authfi-nodejs-sdk#v0.3.0
 ```
 
 Install from GitHub until the registry release. npm needs `git` and builds the package as it installs it. npm 12 fetches a git
