@@ -1,6 +1,15 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
+// The samples in examples/site import the package by name; a test run has no build to resolve it to.
+const source = (path: string) => fileURLToPath(new URL(`./src/${path}.ts`, import.meta.url));
+const alias = [
+  { find: /^@authfi\/sdk$/, replacement: source('index') },
+  { find: /^@authfi\/sdk\/(mastra|node|vercel-ai)$/, replacement: source('$1/index') },
+];
+
 export default defineConfig({
+  resolve: { alias },
   test: {
     projects: [
       {
