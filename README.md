@@ -612,8 +612,9 @@ Two things to know:
   assigning or revoking a role binding.
 - **These take a person's own token in a `Secret`:** `invitations.accept` (the invitee), `joinRequests.mine` and
   `joinRequests.withdraw` (the person who asked), and, for an owner or admin of that organization,
-  `organizations.domains`, `members.list`, `members.add` with the role `member`, `members.remove`, `joinRequests.list`
-  and `joinRequests.decline`. Asking to join happens at sign-up and is not in the public API.
+  `organizations.domains`, `members.remove`, `joinRequests.list` and `joinRequests.decline`. An owner or admin can
+  also use `members.list`, and `members.add` to set the role `member` for someone already in the organization.
+  Asking to join happens at sign-up and is not in the public API.
 
 ## Examples
 
