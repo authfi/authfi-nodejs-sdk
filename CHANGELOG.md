@@ -3,7 +3,7 @@
 All notable changes to this package. It follows [Semantic Versioning](https://semver.org): before
 1.0 a minor version may break, with an entry here. From 1.0 a break also gets one minor version of deprecation.
 
-## 0.3.0 - 2026-12-24
+## 0.3.0 - RELEASE-DATE
 
 ### Fixed
 
