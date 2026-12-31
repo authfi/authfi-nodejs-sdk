@@ -9,7 +9,7 @@ to write instead.
 The package is TypeScript and is built as npm installs it from GitHub. Replace the codeload tarball URL with the git install:
 
 ```bash
-npm install --allow-git=root github:authfi/authfi-nodejs-sdk#505221a6316ee912a74538474ec2c5cbad91e805
+npm install --allow-git=root github:authfi/authfi-nodejs-sdk#v0.3.0
 ```
 
 ## Node.js
@@ -74,7 +74,7 @@ open pull request #10 changes as follows:
 | PR #10 | 0.2 |
 |---|---|
 | `new AgentAuth({ issuer, agentId, key })` | `af.agent({ agentId, key })`, from the project |
-| `AgentAuth.fromEnv()` | `agentFromEnv(af)` from `@authfi/sdk/node` |
+| `AgentAuth.fromEnv()` | `instanceFromEnv(af)` or `connect()` from `@authfi/sdk/node` |
 | `AgentKey.fromFile(path, { kid })` | `readAgentKey(path, { kid })` from `@authfi/sdk/node` (refuses a file others can read) |
 | `AgentKey.generate()` (sync) | `await AgentKey.generate()` (Web Crypto) |
 | `key.privatePem()` | none: `generateAgentKeyFile(path)` makes a key straight into a new 0600 file, and no key object returns its private half |

@@ -4,10 +4,10 @@
 //   node --env-file=.env --import tsx agent.ts
 
 import { AuthFI } from '@authfi/sdk';
-import { agentFromEnv } from '@authfi/sdk/node';
+import { instanceFromEnv } from '@authfi/sdk/node';
 
 const af = AuthFI.fromEnv();
-const agent = await agentFromEnv(af);
+const agent = await instanceFromEnv(af);
 
 const txn = await agent.transactionToken('refund.create', {
   resource: 'order:4411',

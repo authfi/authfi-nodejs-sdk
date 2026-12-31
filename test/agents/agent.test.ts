@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import { inspect } from 'node:util';
+import { calculateJwkThumbprint, decodeJwt, decodeProtectedHeader } from 'jose';
 import { describe, expect, it } from 'vitest';
 import { AgentKey } from '../../src/agents/agent-key.js';
 import { isAuthFIError } from '../../src/core/errors.js';
@@ -513,6 +515,36 @@ describe('the action gate', () => {
       reason: undefined,
     });
     await expect(agent.transactionToken('')).rejects.toThrow('action is required');
+  });
+
+  it('asks the gate with a proof of the key the frozen action is bound to', async () => {
+    const { agent, as, fake } = await setup();
+    let jkt: string | undefined;
+    fake.on('POST', `${as.issuer}/oauth/token`, async (r) => {
+      jkt = await calculateJwkThumbprint(decodeProtectedHeader(r.headers.get('dpop') ?? '').jwk ?? {});
+      return json({
+        access_token: await as.agentToken({ cnf: { jkt } }),
+        token_type: 'DPoP',
+        expires_in: 900,
+      });
+    });
+    fake.on('POST', `${as.issuer}/apis/regional/v1/ai/auth/transaction-token`, () =>
+      json({ data: { transaction_token: 'txn-bound', txn: 'txn-1', token_type: 'N_A', expires_in: 60 } }),
+    );
+    // The frozen action carries the token's key binding, so the gate asks for a proof of that key.
+    fake.on('POST', `${as.issuer}/apis/regional/v1/ai/auth/authorize`, async (r) => {
+      const proof = r.headers.get('dpop');
+      if (proof === null) return json({ error: 'token_dpop_proof_required' }, 401);
+      const claims = decodeJwt(proof);
+      const ath = createHash('sha256').update('txn-bound').digest('base64url');
+      const key = await calculateJwkThumbprint(decodeProtectedHeader(proof).jwk ?? {});
+      if (key !== jkt || claims.ath !== ath || claims.htm !== 'POST' || claims.htu !== r.url)
+        return json({ error: 'invalid_dpop_proof' }, 401);
+      expect(r.headers.get('authorization')).toBeNull();
+      return json({ data: { decision: 'allow' } });
+    });
+    const txn = await agent.transactionToken('refund.small');
+    expect((await agent.authorizeAction(txn)).decision).toBe('allow');
   });
 
   it('maps refusals and malformed answers', async () => {

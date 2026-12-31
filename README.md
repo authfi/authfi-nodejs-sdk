@@ -9,7 +9,7 @@ one discovery and key cache, one logger and one set of typed errors.
 ## Install
 
 ```bash
-npm install --allow-git=root github:authfi/authfi-nodejs-sdk#505221a6316ee912a74538474ec2c5cbad91e805
+npm install --allow-git=root github:authfi/authfi-nodejs-sdk#v0.3.0
 ```
 
 Install from GitHub until the registry release. npm needs `git` and builds the package as it installs it. npm 12 fetches a git
@@ -281,26 +281,23 @@ no API should accept, and the SDK warns once.
 
 ## AI agents
 
-An agent is an OAuth client with a key. Its token comes from the same token endpoint as a machine
-client's, and an API verifies it with the same verifier as a person's.
+An agent is an identity of its own, bound in the console to where it runs: a Kubernetes service account, a cloud
+role, a Google service account or a device. Each running instance proves where it runs and receives a short-lived
+token, which an API verifies with the same verifier as a person's. There is no secret to store.
 
 ```ts
 import { AuthFI } from '@authfi/sdk';
-import { agentFromEnv, generateAgentKeyFile } from '@authfi/sdk/node';
+import { instanceFromEnv } from '@authfi/sdk/node';
 
-// Once: make the key, keep the private half in a 0600 file, register the public half in the console.
-const key = await generateAgentKeyFile('./agent-key.pem', 'EdDSA');
-console.log(key.publicJwk(), await key.thumbprint());
-
-// At run time: AUTHFI_ISSUER, AUTHFI_AGENT_ID, AUTHFI_AGENT_KID, AUTHFI_AGENT_KEY_FILE.
+// AUTHFI_ISSUER, AUTHFI_AGENT_ID, AUTHFI_CONFIG_VERSION, AUTHFI_CONFIG_DIGEST; on a laptop AUTHFI_DEVICE_KEY_FILE.
 const af = AuthFI.fromEnv();
-const agent = await agentFromEnv(af);
+const agent = await instanceFromEnv(af);
 const res = await agent.fetch(`${af.issuer}/gateway/mcp`, { method: 'POST', body });
 ```
 
 | | |
 |---|---|
-| `agent.token()`, `agent.fetch`, `agent.headers()` | the agent's own token (client credentials with its key); its audience is the gateway, and it goes only to AuthFI |
+| `agent.token()`, `agent.fetch`, `agent.headers()` | the agent's own token; its audience is the gateway, and it goes only to AuthFI |
 | `agent.forResource(resource, { sendTo })` | a token for your own API, sent only to `sendTo` |
 | `agent.capabilities()` | what the agent is granted |
 | `agent.tokenAsUser({ loginHint, bindingMessage })` | act for a person with no browser: they approve on their own device (CIBA) |
@@ -318,10 +315,7 @@ person can consent again, and raises `ConsentExpired` near expiry.
 
 - `bindingMessage` is required: it is what the person reads before approving.
 - A request that asks a person something (CIBA, an approval) is sent once; a retry would ask twice.
-- Registration and key rotation are console steps. The SDK never uploads a private key.
-- The key file is the default. `AUTHFI_AGENT_PRIVATE_KEY` (the PEM in the environment) is for runtimes
-  with no file system; on Node the SDK warns when it reads one. In an edge worker, build the key with
-  `AgentKey.fromPem(env.AUTHFI_AGENT_PRIVATE_KEY, { kid })` and `af.agent({ agentId, key })`.
+- Registration is a console step. The SDK never uploads a private key.
 - `agent.approval(id)` raises `NotSupportedError` (`agent_approval_status`) on a project that does
   not offer approval status to agents.
 
@@ -386,9 +380,7 @@ is issued by a `tools/call` of `cloud.credentials` on `<issuer>/gateway/mcp`, th
 gateways and the Vercel AI adapter take as `source`:
 
 - an agent, the default: `AUTHFI_AGENT_ID`. On a workload an admin bound to the agent it signs in **as an
-  instance**, with no key to keep (below). Otherwise, legacy, with `AUTHFI_AGENT_KEY_FILE` (or
-  `AUTHFI_AGENT_PRIVATE_KEY` and `AUTHFI_AGENT_KID`), exactly as `agentFromEnv` reads them; `connect()` says
-  so once;
+  instance**, with no key to keep (below);
 - else a machine client: `AUTHFI_CLIENT_ID` with `AUTHFI_CLIENT_SECRET`. Its token is minted for the
   gateway (`<issuer>/gateway/mcp`, and a second one for `<issuer>/gateway/llm`) and reaches the gateways as a client, with no agent id; the gateway records the
   caller as `client-credentials`.
@@ -558,63 +550,6 @@ app.post('/hooks/authfi', express.raw({ type: 'application/json' }), async (req,
 de-duplicate on it. `event.requestId` is the id of the request that caused the event, when the platform sent one;
 several events can share it. The delivery id (`event.deliveryId`) is not signed: use it to
 drop repeats, never to decide what to trust. `toleranceSeconds` narrows or widens the window.
-
-## Administer the project
-
-`@authfi/sdk/admin` is the project's administration API: organizations (members, invitations, join
-requests), users, roles, permissions and role bindings. The credential decides what is allowed: the
-platform gates each call on a permission (`read:users`, `manage:users`, `manage:orgs`, `read:policy`,
-`manage:roles`) and on the project's plan, and a refusal is an `APIError` with `status` (401, 402,
-403) and `code`.
-
-A machine app needs two things set up in AuthFI before its first admin call works:
-
-1. **The project's API is an allowed audience.** `<issuer>/apis` (for `https://acme.authfi.io`, that is
-   `https://acme.authfi.io/apis`) is in the app's allowed audiences, and the token is requested with it as `resource`
-   (the option below). A token without it is for the app itself, and the admin API refuses it.
-2. **The app holds a role that allows the call.** The principal `app:<client_id>` holds a role with the permissions of
-   its calls: `read:users` to read users and organizations, `manage:users` to create and update users, `manage:orgs` to
-   change organizations and add or invite members, `read:policy` to read roles, permissions and bindings, `manage:roles`
-   to create a role or a permission. Setting a user's `attributes`, on create or update, also takes
-   `manage:user_attributes`.
-
-Some calls are made in the console, and some take a person's own token: see the end of this section.
-
-```ts
-import { AdminClient } from '@authfi/sdk/admin';
-
-// resource: the token's audience is the project's API; sendTo: the project's own origin, the only
-// place this token may go.
-const m2m = af.clientCredentials({
-  clientId,
-  clientSecret: new Secret(process.env.AUTHFI_CLIENT_SECRET!),
-  resource: `${af.issuer}/apis`,
-  sendTo: [af.apiOrigin],
-});
-const admin = new AdminClient(af, m2m);
-
-const org = await admin.organizations.create({ slug: 'initech', displayName: 'Initech' });
-const invite = await admin.organizations.invitations.create(org.id, { email: 'ada@initech.example' });
-// The platform does not email it: send invite.token.reveal() to the invitee.
-
-for await (const user of admin.users.all({ query: 'ada' })) console.log(user.id, user.status);
-
-const role = await admin.roles.create({ name: 'billing' });
-```
-
-Lists return a `Page` (`items`, `nextCursor`, `hasMore`) and have an `all()` that walks the pages.
-Two things to know:
-
-- **Organization roles are not PDP roles.** `members.add(orgId, { userId, role })` sets the person's
-  role inside that organization; `admin.bindings` grants tenant-wide roles.
-- **These are made in the console:** deleting a user or changing its `status`, deleting an organization, adding or
-  inviting a member with a role other than `member`, approving a join request, setting a role's permissions, and
-  assigning or revoking a role binding.
-- **These take a person's own token in a `Secret`:** `invitations.accept` (the invitee), `joinRequests.mine` and
-  `joinRequests.withdraw` (the person who asked), and, for an owner or admin of that organization,
-  `organizations.domains`, `members.remove`, `joinRequests.list` and `joinRequests.decline`. An owner or admin can
-  also use `members.list`, and `members.add` to set the role `member` for someone already in the organization.
-  Asking to join happens at sign-up and is not in the public API.
 
 ## Examples
 
