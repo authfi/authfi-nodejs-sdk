@@ -131,5 +131,5 @@ await steps.shutdown();                     // before the process exits
 ## Next
 
 - [One page per framework](frameworks/README.md)
-- The [README](../README.md): acting for a person, mandates, cloud credentials, webhooks, administering a project
+- The [README](../README.md): acting for a person, mandates, cloud credentials, webhooks
 - [Examples](../examples)
