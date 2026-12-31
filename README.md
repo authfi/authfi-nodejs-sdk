@@ -570,8 +570,9 @@ platform gates each call on a permission (`read:users`, `manage:users`, `manage:
 A machine app needs two things set up in AuthFI before its first admin call works:
 
 1. **The project's API is an allowed audience.** `<issuer>/apis` (for `https://acme.authfi.io`, that is
-   `https://acme.authfi.io/apis`) is in the app's allowed audiences, and the token is requested with it as `resource`
-   (the option below). A token without it is for the app itself, and the admin API refuses it.
+   `https://acme.authfi.io/apis`) must be in the app's allowed audiences, and the token is requested with it as `resource`
+   (the option below). A token without it is for the app itself, and the admin API refuses it. The console does not set
+   this audience today.
 2. **The app holds a role that allows the call.** The principal `app:<client_id>` holds a role with the permissions of
    its calls: `read:users` to read users and organizations, `manage:users` to create and update users, `manage:orgs` to
    change organizations and add or invite members, `read:policy` to read roles, permissions and bindings, `manage:roles`
