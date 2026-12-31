@@ -7,6 +7,7 @@ All notable changes to this package. It follows [Semantic Versioning](https://se
 
 ### Fixed
 
+- The examples and the README sign an agent in from where it runs, with `instanceFromEnv()` or `connect()`.
 - `authorizeAction` proves the key the frozen action is bound to, so an agent with a key-bound token gets its decision.
 
 ### Changed

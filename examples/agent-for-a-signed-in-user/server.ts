@@ -6,10 +6,10 @@
 import express from 'express';
 import { AuthFI, Secret } from '@authfi/sdk';
 import { authfiErrorHandler, protect } from '@authfi/sdk/express';
-import { agentFromEnv } from '@authfi/sdk/node';
+import { instanceFromEnv } from '@authfi/sdk/node';
 
 const af = AuthFI.fromEnv();
-const agent = await agentFromEnv(af);
+const agent = await instanceFromEnv(af);
 const verifier = af.verifier({ audience: (process.env.API_AUDIENCE ?? 'app_web').split(',') });
 
 const app = express();

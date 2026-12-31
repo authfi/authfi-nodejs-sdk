@@ -8,11 +8,11 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import { createMCPClient } from '@ai-sdk/mcp';
 import { generateText, stepCountIs, type ModelMessage } from 'ai';
 import { AuthFI, Secret } from '@authfi/sdk';
-import { agentFromEnv } from '@authfi/sdk/node';
+import { instanceFromEnv } from '@authfi/sdk/node';
 import { createVercelAI } from '@authfi/sdk/vercel-ai';
 
 const af = AuthFI.fromEnv();
-const agent = await agentFromEnv(af);
+const agent = await instanceFromEnv(af);
 
 const authfi = createVercelAI({
   source: agent,

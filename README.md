@@ -281,26 +281,23 @@ no API should accept, and the SDK warns once.
 
 ## AI agents
 
-An agent is an OAuth client with a key. Its token comes from the same token endpoint as a machine
-client's, and an API verifies it with the same verifier as a person's.
+An agent is an identity of its own, bound in the console to where it runs: a Kubernetes service account, a cloud
+role, a Google service account or a device. Each running instance proves where it runs and receives a short-lived
+token, which an API verifies with the same verifier as a person's. There is no secret to store.
 
 ```ts
 import { AuthFI } from '@authfi/sdk';
-import { agentFromEnv, generateAgentKeyFile } from '@authfi/sdk/node';
+import { instanceFromEnv } from '@authfi/sdk/node';
 
-// Once: make the key, keep the private half in a 0600 file, register the public half in the console.
-const key = await generateAgentKeyFile('./agent-key.pem', 'EdDSA');
-console.log(key.publicJwk(), await key.thumbprint());
-
-// At run time: AUTHFI_ISSUER, AUTHFI_AGENT_ID, AUTHFI_AGENT_KID, AUTHFI_AGENT_KEY_FILE.
+// AUTHFI_ISSUER, AUTHFI_AGENT_ID, AUTHFI_CONFIG_VERSION, AUTHFI_CONFIG_DIGEST; on a laptop AUTHFI_DEVICE_KEY_FILE.
 const af = AuthFI.fromEnv();
-const agent = await agentFromEnv(af);
+const agent = await instanceFromEnv(af);
 const res = await agent.fetch(`${af.issuer}/gateway/mcp`, { method: 'POST', body });
 ```
 
 | | |
 |---|---|
-| `agent.token()`, `agent.fetch`, `agent.headers()` | the agent's own token (client credentials with its key); its audience is the gateway, and it goes only to AuthFI |
+| `agent.token()`, `agent.fetch`, `agent.headers()` | the agent's own token; its audience is the gateway, and it goes only to AuthFI |
 | `agent.forResource(resource, { sendTo })` | a token for your own API, sent only to `sendTo` |
 | `agent.capabilities()` | what the agent is granted |
 | `agent.tokenAsUser({ loginHint, bindingMessage })` | act for a person with no browser: they approve on their own device (CIBA) |
@@ -318,10 +315,7 @@ person can consent again, and raises `ConsentExpired` near expiry.
 
 - `bindingMessage` is required: it is what the person reads before approving.
 - A request that asks a person something (CIBA, an approval) is sent once; a retry would ask twice.
-- Registration and key rotation are console steps. The SDK never uploads a private key.
-- The key file is the default. `AUTHFI_AGENT_PRIVATE_KEY` (the PEM in the environment) is for runtimes
-  with no file system; on Node the SDK warns when it reads one. In an edge worker, build the key with
-  `AgentKey.fromPem(env.AUTHFI_AGENT_PRIVATE_KEY, { kid })` and `af.agent({ agentId, key })`.
+- Registration is a console step. The SDK never uploads a private key.
 - `agent.approval(id)` raises `NotSupportedError` (`agent_approval_status`) on a project that does
   not offer approval status to agents.
 
@@ -386,9 +380,7 @@ is issued by a `tools/call` of `cloud.credentials` on `<issuer>/gateway/mcp`, th
 gateways and the Vercel AI adapter take as `source`:
 
 - an agent, the default: `AUTHFI_AGENT_ID`. On a workload an admin bound to the agent it signs in **as an
-  instance**, with no key to keep (below). Otherwise, legacy, with `AUTHFI_AGENT_KEY_FILE` (or
-  `AUTHFI_AGENT_PRIVATE_KEY` and `AUTHFI_AGENT_KID`), exactly as `agentFromEnv` reads them; `connect()` says
-  so once;
+  instance**, with no key to keep (below);
 - else a machine client: `AUTHFI_CLIENT_ID` with `AUTHFI_CLIENT_SECRET`. Its token is minted for the
   gateway (`<issuer>/gateway/mcp`, and a second one for `<issuer>/gateway/llm`) and reaches the gateways as a client, with no agent id; the gateway records the
   caller as `client-credentials`.
