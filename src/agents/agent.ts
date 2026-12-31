@@ -1076,17 +1076,22 @@ export class AgentAuth extends BaseTokenSource {
     };
   }
 
-  /** Asks the action gate about a frozen action. It refuses when anything differs from what was frozen. */
+  /**
+   * Asks the action gate about a frozen action. It refuses when anything differs from what was frozen.
+   * The frozen action carries the key binding of the agent's token, so the call proves that key for it.
+   */
   async authorizeAction(
     txn: TransactionToken,
     options: { signal?: AbortSignal | undefined } = {},
   ): Promise<ActionDecision> {
     const url = `${await this.#core.apiOrigin(options.signal)}${AGENT_API}/authorize`;
+    const { signer } = await this.#own(options.signal);
     const res = await this.#core.transport.send({
       method: 'POST',
       url,
       retry: 'unsafe',
       signal: options.signal,
+      ...(signer === undefined ? {} : { dpop: { signer, accessToken: txn.token } }),
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         agent_id: this.agentId,

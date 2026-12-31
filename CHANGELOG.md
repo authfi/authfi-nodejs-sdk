@@ -5,6 +5,10 @@ All notable changes to this package. It follows [Semantic Versioning](https://se
 
 ## 0.3.0 - 2026-12-24
 
+### Fixed
+
+- `authorizeAction` proves the key the frozen action is bound to, so an agent with a key-bound token gets its decision.
+
 ### Changed
 
 - `gateway.fetch` sends a token to its own gateway door only, and refuses any other URL before anything is sent.
