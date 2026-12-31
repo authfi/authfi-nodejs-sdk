@@ -551,64 +551,6 @@ de-duplicate on it. `event.requestId` is the id of the request that caused the e
 several events can share it. The delivery id (`event.deliveryId`) is not signed: use it to
 drop repeats, never to decide what to trust. `toleranceSeconds` narrows or widens the window.
 
-## Administer the project
-
-`@authfi/sdk/admin` is the project's administration API: organizations (members, invitations, join
-requests), users, roles, permissions and role bindings. The credential decides what is allowed: the
-platform gates each call on a permission (`read:users`, `manage:users`, `manage:orgs`, `read:policy`,
-`manage:roles`) and on the project's plan, and a refusal is an `APIError` with `status` (401, 402,
-403) and `code`.
-
-A machine app needs two things set up in AuthFI before its first admin call works:
-
-1. **The project's API is an allowed audience.** `<issuer>/apis` (for `https://acme.authfi.io`, that is
-   `https://acme.authfi.io/apis`) must be in the app's allowed audiences, and the token is requested with it as `resource`
-   (the option below). A token without it is for the app itself, and the admin API refuses it. The console does not set
-   this audience today.
-2. **The app holds a role that allows the call.** The principal `app:<client_id>` holds a role with the permissions of
-   its calls: `read:users` to read users and organizations, `manage:users` to create and update users, `manage:orgs` to
-   change organizations and add or invite members, `read:policy` to read roles, permissions and bindings, `manage:roles`
-   to create a role or a permission. Setting a user's `attributes`, on create or update, also takes
-   `manage:user_attributes`.
-
-Some calls are made in the console, and some take a person's own token: see the end of this section.
-
-```ts
-import { AdminClient } from '@authfi/sdk/admin';
-
-// resource: the token's audience is the project's API; sendTo: the project's own origin, the only
-// place this token may go.
-const m2m = af.clientCredentials({
-  clientId,
-  clientSecret: new Secret(process.env.AUTHFI_CLIENT_SECRET!),
-  resource: `${af.issuer}/apis`,
-  sendTo: [af.apiOrigin],
-});
-const admin = new AdminClient(af, m2m);
-
-const org = await admin.organizations.create({ slug: 'initech', displayName: 'Initech' });
-const invite = await admin.organizations.invitations.create(org.id, { email: 'ada@initech.example' });
-// The platform does not email it: send invite.token.reveal() to the invitee.
-
-for await (const user of admin.users.all({ query: 'ada' })) console.log(user.id, user.status);
-
-const role = await admin.roles.create({ name: 'billing' });
-```
-
-Lists return a `Page` (`items`, `nextCursor`, `hasMore`) and have an `all()` that walks the pages.
-Two things to know:
-
-- **Organization roles are not PDP roles.** `members.add(orgId, { userId, role })` sets the person's
-  role inside that organization; `admin.bindings` grants tenant-wide roles.
-- **These are made in the console:** deleting a user or changing its `status`, deleting an organization, adding or
-  inviting a member with a role other than `member`, approving a join request, setting a role's permissions, and
-  assigning or revoking a role binding.
-- **These take a person's own token in a `Secret`:** `invitations.accept` (the invitee), `joinRequests.mine` and
-  `joinRequests.withdraw` (the person who asked), and, for an owner or admin of that organization,
-  `organizations.domains`, `members.remove`, `joinRequests.list` and `joinRequests.decline`. An owner or admin can
-  also use `members.list`, and `members.add` to set the role `member` for someone already in the organization.
-  Asking to join happens at sign-up and is not in the public API.
-
 ## Examples
 
 | Example | |

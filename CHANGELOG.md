@@ -25,7 +25,7 @@ All notable changes to this package. It follows [Semantic Versioning](https://se
   without one, only credentials given the same object share the wait.
 - While AuthFI cannot be reached, or answers that it cannot decide, or the agent's service-account token has not rotated
   yet, an agent uses the token it holds until it expires.
-- **The admin client's machine setup uses the project's API audience**: allow `<issuer>/apis` on the app and request the
+- **The admin client's machine setup uses the project's API audience**: request the
   token with ``resource: `${af.issuer}/apis` ``. A machine app reads roles, permissions and bindings and creates roles and
   permissions; it does not set a role's permissions, or assign or revoke bindings.
 

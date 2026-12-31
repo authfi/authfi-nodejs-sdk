@@ -15,8 +15,8 @@ import { Users } from './users.js';
  * and a refusal arrives as an `APIError` carrying the status (401, 402, 403) and the platform's code.
  *
  * A machine app needs two things set up in AuthFI first:
- * 1. `<issuer>/apis` is in the app's allowed audiences (the console does not set this today), and the token is
- *    requested with that `resource` (and `sendTo` the project's origin).
+ * 1. `<issuer>/apis` is in the app's allowed audiences, and the token is requested with that `resource`
+ *    (and `sendTo` the project's origin).
  * 2. `app:<client_id>` holds a role with the permissions of its calls: `read:users` to read users and
  *    organizations, `manage:users`, `manage:orgs`, `read:policy` to read roles, permissions and bindings,
  *    `manage:roles` to create a role or a permission. Setting a user's `attributes` also takes
