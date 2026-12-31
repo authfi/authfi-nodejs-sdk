@@ -145,8 +145,13 @@ jobs:
     steps:
       - name: Require every stage to pass
         run: |
-          echo "lint=${{ needs.lint.result }} test=${{ needs.test.result }} lowest-peers=${{ needs.lowest-peers.result }} build=${{ needs.build.result }}"
-          test "${{ needs.lint.result }}" = success
-          test "${{ needs.test.result }}" = success
-          test "${{ needs.lowest-peers.result }}" = success
-          test "${{ needs.build.result }}" = success
+          echo "lint=${AF_NEEDS_LINT_RESULT} test=${AF_NEEDS_TEST_RESULT} lowest-peers=${AF_NEEDS_LOWEST_PEERS_RESULT} build=${AF_NEEDS_BUILD_RESULT}"
+          test "${AF_NEEDS_LINT_RESULT}" = success
+          test "${AF_NEEDS_TEST_RESULT}" = success
+          test "${AF_NEEDS_LOWEST_PEERS_RESULT}" = success
+          test "${AF_NEEDS_BUILD_RESULT}" = success
+        env:
+          AF_NEEDS_LINT_RESULT: ${{ needs.lint.result }}
+          AF_NEEDS_TEST_RESULT: ${{ needs.test.result }}
+          AF_NEEDS_LOWEST_PEERS_RESULT: ${{ needs.lowest-peers.result }}
+          AF_NEEDS_BUILD_RESULT: ${{ needs.build.result }}
