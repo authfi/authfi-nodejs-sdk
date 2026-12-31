@@ -22,10 +22,10 @@ import { Users } from './users.js';
  *    `manage:roles` to create a role or a permission. Setting a user's `attributes` also takes
  *    `manage:user_attributes`.
  *
- * Some calls need a signed-in admin and are refused for a machine app: deleting a user or an organization,
- * changing a user's status, reading an organization's domains, removing a member, adding or inviting a member with a role other than `member`,
- * setting a role's permissions, assigning or revoking a role binding and the join-request calls. Accepting
- * an invitation takes the invitee's own token in a `Secret`.
+ * These are made in the console: deleting a user or an organization, changing a user's status, adding or
+ * inviting a member with a role other than `member`, approving a join request, setting a role's permissions,
+ * and assigning or revoking a role binding. The calls about a person's own invitation, join request or
+ * organization take that person's token in a `Secret`; the README lists them.
  *
  * @example
  * import { AuthFI, Secret } from '@authfi/sdk';
@@ -50,7 +50,7 @@ export class AdminClient {
   /**
    * @param af the project.
    * @param credential a {@link TokenSource} (a machine client, an agent), or an access token in a
-   * `Secret`, such as a signed-in person's for the calls only a person can make.
+   * `Secret`, such as a person's own for their invitation, join request or organization.
    */
   constructor(af: AuthFI, credential: TokenSource | Secret) {
     const http = new AdminHttp(coreOf(af), credential);
